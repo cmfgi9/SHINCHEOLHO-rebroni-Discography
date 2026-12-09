@@ -1,8 +1,10 @@
 // Rebroni Light DAW — 타임라인 (눈금자·트랙 레인 캔버스, 클립 선택·이동·트림·페이드 핸들)
-import { peakRange, clipEnvelope } from "./engine.js?v=1";
-import { MIN_CLIP, clampFades } from "./project.js?v=1";
+import { peakRange, clipEnvelope } from "./engine.js?v=2";
+import { MIN_CLIP, clampFades, beatLen, barLen, nearestGrid, sortMarkers } from "./project.js?v=2";
 
-export const TRACK_H = 88;
+export const TRACK_H = 104;
+export const RULER_H = 40;
+const MARK_H = 15;   // 눈금자 위쪽 구간 표시 줄 높이
 const EDGE = 7;      // 클립 가장자리 트림 영역(px)
 const HANDLE = 9;    // 페이드 핸들 크기(px)
 const SNAP_PX = 8;   // 자석 거리(px)
@@ -14,7 +16,7 @@ export const fmtTime = (t, ms = true) => {
 };
 
 export class Timeline {
-  // app: { project, sources, sel, engine, snap, commitStart(), commitEnd(), select(id, trackId), seek(t), changed() }
+  // app: { project, sources, sel, engine, snap, rec, selMarker, commitStart(), commitEnd(), select(id, trackId), seek(t), changed(), selectMarker(id) }
   constructor(app, els) {
     this.app = app;
     this.els = els; // { ruler, lanes, wrap, rulerWrap, ph, phRuler, hscroll }
@@ -89,26 +91,81 @@ export class Timeline {
     hs.disabled = max <= 0 && this.scrollX <= 0;
   }
 
+  // 격자를 그릴 간격: 박이 촘촘하면 마디, 마디도 촘촘하면 여러 마디씩
+  gridSteps() {
+    const gr = this.app.project.grid;
+    const beat = beatLen(gr), bar = barLen(gr);
+    const beatPx = beat * this.pps, barPx = bar * this.pps;
+    let stride = 1;
+    while (stride * barPx < 44 && stride < 256) stride *= 2;
+    return { gr, beat, bar, beatPx, barPx, stride, snapStep: beatPx >= 12 ? beat : bar };
+  }
+
   _drawRuler() {
-    const w = this.width, h = 28;
+    const w = this.width, h = RULER_H;
     const g = this._canvas(this.els.ruler, w, h);
-    const steps = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
-    const step = steps.find((s) => s * this.pps >= 70) || 600;
-    const minor = step / 5;
+    const { project } = this.app;
     g.strokeStyle = "rgba(255,255,255,.18)";
     g.fillStyle = "#9a9ab0";
     g.font = "11px system-ui, sans-serif";
     g.textBaseline = "top";
     g.beginPath();
-    // 정수 칸 번호로 세어 부동소수 누적 오차를 막는다 (눈금 5칸 = 큰 눈금 1칸)
-    for (let i = Math.floor(this.scrollX / minor); this.t2x(i * minor) < w; i++) {
-      const t = Math.round(i * minor * 1000) / 1000;
-      const x = Math.round(this.t2x(t)) + 0.5;
-      const major = i % 5 === 0;
-      g.moveTo(x, major ? 12 : 20); g.lineTo(x, h);
-      if (major) g.fillText(step < 1 ? fmtTime(t).replace(/0+$/, "").replace(/\.$/, "") : fmtTime(t, false), x + 4, 3);
+    if (project.grid.show) {
+      // 마디 번호 (1마디 = grid.offset)
+      const s = this.gridSteps();
+      const k0 = Math.floor((this.scrollX - s.gr.offset) / s.beat) - 1;
+      for (let k = k0; ; k++) {
+        const t = s.gr.offset + k * s.beat, x = Math.round(this.t2x(t)) + 0.5;
+        if (x > w) break;
+        if (x < -1) continue;
+        const barIdx = Math.floor(k / s.gr.sig), onBar = ((k % s.gr.sig) + s.gr.sig) % s.gr.sig === 0;
+        if (onBar && ((barIdx % s.stride) + s.stride) % s.stride === 0) {
+          g.moveTo(x, MARK_H + 9); g.lineTo(x, h);
+          g.fillText(String(barIdx + 1), x + 4, MARK_H + 2);
+        } else if (onBar && s.barPx >= 8) {
+          g.moveTo(x, h - 9); g.lineTo(x, h);
+        } else if (!onBar && s.beatPx >= 8) {
+          g.moveTo(x, h - 5); g.lineTo(x, h);
+        }
+      }
+    } else {
+      const steps = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
+      const step = steps.find((v) => v * this.pps >= 70) || 600;
+      const minor = step / 5;
+      // 정수 칸 번호로 세어 부동소수 누적 오차를 막는다 (눈금 5칸 = 큰 눈금 1칸)
+      for (let i = Math.floor(this.scrollX / minor); this.t2x(i * minor) < w; i++) {
+        const t = Math.round(i * minor * 1000) / 1000;
+        const x = Math.round(this.t2x(t)) + 0.5;
+        const major = i % 5 === 0;
+        g.moveTo(x, major ? MARK_H + 9 : h - 8); g.lineTo(x, h);
+        if (major) g.fillText(step < 1 ? fmtTime(t).replace(/0+$/, "").replace(/\.$/, "") : fmtTime(t, false), x + 4, MARK_H + 2);
+      }
     }
     g.stroke();
+    // 구간 표시 (Intro·Verse·Chorus…)
+    g.fillStyle = "rgba(255,255,255,.04)";
+    g.fillRect(0, 0, w, MARK_H);
+    this._markHits = [];
+    const ms = sortMarkers(project);
+    ms.forEach((m, i) => {
+      const x = Math.round(this.t2x(m.t));
+      const nx = i + 1 < ms.length ? this.t2x(ms[i + 1].t) : Infinity;
+      if (nx < 0 || x > w) return;
+      const sel = m.id === this.app.selMarker;
+      const col = markColor(i);
+      g.font = "600 10px system-ui, sans-serif";
+      const label = m.name || "구간";
+      const tw = Math.min(g.measureText(label).width + 10, Math.max(14, nx - x - 2));
+      g.fillStyle = sel ? col : hexA(col, 0.35);
+      g.fillRect(x, 1, tw, MARK_H - 2);
+      g.fillStyle = sel ? "#000" : "#fff";
+      g.save(); g.beginPath(); g.rect(x, 0, tw, MARK_H); g.clip();
+      g.fillText(label, x + 5, 3);
+      g.restore();
+      g.fillStyle = col;
+      g.fillRect(x, 0, 2, h);
+      this._markHits.push({ id: m.id, x0: x - 2, x1: x + tw });
+    });
   }
 
   _drawLanes() {
@@ -116,18 +173,58 @@ export class Timeline {
     const n = project.tracks.length;
     const w = this.width, h = Math.max(n * TRACK_H, 1);
     const g = this._canvas(this.els.lanes, w, h);
-    // 레인 배경 · 초 격자
+    // 레인 배경
     project.tracks.forEach((t, i) => {
       g.fillStyle = i % 2 ? "rgba(255,255,255,.025)" : "rgba(255,255,255,.045)";
       g.fillRect(0, i * TRACK_H, w, TRACK_H);
       g.fillStyle = "rgba(255,255,255,.08)";
       g.fillRect(0, (i + 1) * TRACK_H - 1, w, 1);
     });
+    // 박자 격자
+    if (project.grid.show) {
+      const s = this.gridSteps();
+      const k0 = Math.floor((this.scrollX - s.gr.offset) / s.beat) - 1;
+      for (let k = k0; ; k++) {
+        const x = Math.round(this.t2x(s.gr.offset + k * s.beat));
+        if (x > w) break;
+        if (x < 0) continue;
+        const onBar = ((k % s.gr.sig) + s.gr.sig) % s.gr.sig === 0;
+        if (onBar && s.barPx >= 6) { g.fillStyle = "rgba(255,255,255,.09)"; g.fillRect(x, 0, 1, h); }
+        else if (!onBar && s.beatPx >= 14) { g.fillStyle = "rgba(255,255,255,.035)"; g.fillRect(x, 0, 1, h); }
+      }
+    }
+    // 고른 구간 바탕 · 구간 경계선
+    const ms = sortMarkers(project);
+    ms.forEach((m, i) => {
+      const x = Math.round(this.t2x(m.t));
+      if (m.id === this.app.selMarker) {
+        const end = i + 1 < ms.length ? this.t2x(ms[i + 1].t) : w;
+        g.fillStyle = hexA(markColor(i), 0.07);
+        g.fillRect(x, 0, end - x, h);
+      }
+      g.fillStyle = hexA(markColor(i), 0.45);
+      g.fillRect(x, 0, 1, h);
+    });
     const anySolo = project.tracks.some((t) => t.solo);
     project.tracks.forEach((t, i) => {
       const dim = t.mute || (anySolo && !t.solo);
-      for (const c of t.clips) this._drawClip(g, t, c, i * TRACK_H, sources.get(c.src), c.id === sel.clip, dim);
+      // 쉬는 테이크를 먼저(아래에) 그린다
+      const order = t.clips.filter((c) => c.mute).concat(t.clips.filter((c) => !c.mute));
+      for (const c of order) this._drawClip(g, t, c, i * TRACK_H, sources.get(c.src), c.id === sel.clip, dim);
     });
+    // 녹음 중인 자리
+    const rec = this.app.rec;
+    if (rec && rec.active) {
+      const ti = project.tracks.findIndex((t) => t.id === rec.trackId);
+      const now = this.app.engine.position;
+      if (ti >= 0 && now > rec.from) {
+        const x0 = this.t2x(rec.from), x1 = this.t2x(now);
+        g.fillStyle = "rgba(255,70,70,.28)";
+        g.fillRect(x0, ti * TRACK_H + 3, x1 - x0, TRACK_H - 7);
+        g.fillStyle = "#ff5a5a";
+        g.fillRect(x0, ti * TRACK_H + 3, x1 - x0, 3);
+      }
+    }
     if (this.guide != null) {
       const x = Math.round(this.t2x(this.guide)) + 0.5;
       g.strokeStyle = "#ffcf6d"; g.setLineDash([4, 3]);
@@ -142,7 +239,7 @@ export class Timeline {
     const y = top + 3, h = TRACK_H - 7;
     const col = t.color;
     g.save();
-    g.globalAlpha = dim ? 0.35 : 1;
+    g.globalAlpha = dim || c.mute ? 0.3 : 1;
     // 몸통
     g.beginPath();
     g.roundRect ? g.roundRect(x0, y, Math.max(2, x1 - x0), h, 6) : g.rect(x0, y, Math.max(2, x1 - x0), h);
@@ -177,7 +274,7 @@ export class Timeline {
     // 이름 · 게인
     g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x0, y, x1 - x0, 15);
     g.fillStyle = "#f2f2f7"; g.font = "11px system-ui, sans-serif"; g.textBaseline = "top";
-    const label = c.name + (c.gain ? `  ${c.gain > 0 ? "+" : ""}${c.gain.toFixed(1)} dB` : "");
+    const label = (c.mute ? "(쉬는 테이크) " : "") + c.name + (c.gain ? `  ${c.gain > 0 ? "+" : ""}${c.gain.toFixed(1)} dB` : "");
     g.fillText(label, Math.max(x0, 0) + 6, y + 2);
     g.restore();
     // 테두리 · 핸들
@@ -185,7 +282,9 @@ export class Timeline {
     g.roundRect ? g.roundRect(x0 + 0.5, y + 0.5, Math.max(2, x1 - x0) - 1, h - 1, 6) : g.rect(x0, y, x1 - x0, h);
     g.strokeStyle = selected ? "#ffffff" : hexA(col, 0.7);
     g.lineWidth = selected ? 2 : 1;
+    if (c.mute) g.setLineDash([4, 3]);
     g.stroke();
+    g.setLineDash([]);
     if (selected && x1 - x0 > 30) {
       g.fillStyle = "#ffffff";
       g.fillRect(x0 + fi - HANDLE / 2, y, HANDLE, HANDLE);
@@ -211,9 +310,10 @@ export class Timeline {
     const track = project.tracks[ti];
     if (!track) return { ti, track: null };
     const top = ti * TRACK_H + 3;
-    // 위에 그려진(나중) 클립부터
-    for (let i = track.clips.length - 1; i >= 0; i--) {
-      const c = track.clips[i];
+    // 위에 그려진(나중) 클립부터, 켜진 테이크를 쉬는 테이크보다 먼저
+    const order = track.clips.filter((c) => c.mute).concat(track.clips.filter((c) => !c.mute));
+    for (let i = order.length - 1; i >= 0; i--) {
+      const c = order[i];
       const x0 = this.t2x(c.start), x1 = this.t2x(c.start + c.dur);
       if (x < x0 - 2 || x > x1 + 2) continue;
       let zone = "body";
@@ -232,23 +332,34 @@ export class Timeline {
   }
 
   // 자석: 후보 시각들 중 가장 가까운 것
-  snapTargets(exceptId) {
-    const out = [0, this.app.engine.position];
+  snapTargets(exceptId, withPlayhead = true) {
+    const out = withPlayhead ? [0, this.app.engine.position] : [0];
     for (const t of this.app.project.tracks) for (const c of t.clips) {
       if (c.id === exceptId) continue;
       out.push(c.start, c.start + c.dur);
     }
+    for (const m of this.app.project.markers) out.push(m.t);
     return out;
   }
+  // 박자 격자가 켜져 있으면 가장 가까운 박(촘촘하면 마디)도 후보
   snap(times, targets) {
     if (!this.app.snap) return { d: 0, at: null };
     const lim = SNAP_PX / this.pps;
     let best = { d: 0, at: null, dist: lim };
-    for (const t of times) for (const s of targets) {
-      const dist = Math.abs(s - t);
-      if (dist < best.dist) best = { d: s - t, at: s, dist };
+    const grid = this.app.project.grid.show ? this.gridSteps() : null;
+    for (const t of times) {
+      const cands = grid ? targets.concat(nearestGrid(grid.gr, t, grid.snapStep)) : targets;
+      for (const s of cands) {
+        const dist = Math.abs(s - t);
+        if (dist < best.dist) best = { d: s - t, at: s, dist };
+      }
     }
     return best;
+  }
+  // 재생 위치를 자석에 붙인다 (구간 표시 추가 등 — 재생 위치 자신은 후보에서 뺀다)
+  snapTime(t) {
+    const s = this.snap([t], this.snapTargets(null, false));
+    return t + s.d;
   }
 
   _bind() {
@@ -341,8 +452,19 @@ export class Timeline {
     // 눈금자: 누르고 끌어서 재생 위치 이동
     let rulerDown = false;
     ruler.addEventListener("pointerdown", (e) => {
+      const p = pos(e, ruler);
+      // 위쪽 줄의 구간 이름을 누르면 그 구간을 고르고 시작으로 이동
+      if (p.y < MARK_H && this._markHits) {
+        const m = this._markHits.slice().reverse().find((h) => p.x >= h.x0 && p.x <= h.x1);
+        if (m) {
+          const mk = this.app.project.markers.find((x) => x.id === m.id);
+          this.app.selectMarker(m.id);
+          if (mk) this.app.seek(mk.t);
+          return;
+        }
+      }
       rulerDown = true; ruler.setPointerCapture(e.pointerId);
-      this.app.seek(Math.max(0, this.x2t(pos(e, ruler).x)));
+      this.app.seek(Math.max(0, this.x2t(p.x)));
     });
     ruler.addEventListener("pointermove", (e) => { if (rulerDown) this.app.seek(Math.max(0, this.x2t(pos(e, ruler).x)), true); });
     ruler.addEventListener("pointerup", () => { rulerDown = false; });
@@ -365,6 +487,9 @@ export class Timeline {
     hscroll.addEventListener("input", () => { this.scrollX = +hscroll.value; this.draw(); });
   }
 }
+
+export const MARK_COLORS = ["#ffcf6d", "#6dffb0", "#ff8a5c", "#5cc8ff", "#ff6d8a", "#a98bff"];
+export const markColor = (i) => MARK_COLORS[i % MARK_COLORS.length];
 
 function hexA(hex, a) {
   const n = parseInt(hex.slice(1), 16);

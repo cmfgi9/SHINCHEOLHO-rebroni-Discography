@@ -35,7 +35,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/temple/` | **온라인 법당** — 여러 사람이 기본 캐릭터로 절 마당·대웅전·공양간을 거닐며 합장·절(108배)·범종·목탁·좌복·연등 달기, 불전 공양(공양미·초·향·꽃), 공양간 음식 받기·나눠 주기. 안내 스님·법사 스님·공양주 보살(NPC), 📿 수행 메뉴(예불 순서 따라 하기·1분 명상·오늘의 법구·발원 노트·오늘의 수행·소리 설정), 법당 나누기(방 20곳·주소 `?room=N`), 오늘의 흔적(다녀간 이웃·합계), 레브로니 앨범 배경 음악. 자유 채팅 없음(정해진 인사말만). 실시간 동기화는 Firebase **Realtime Database** + 익명 로그인. PWA | `temple/`, `database.rules.json` |
 | `/wisdom/` | **마음 처방전** — 《법구경》 카드: 오늘의 카드 뽑기(하루 한 장), 고민별 처방(8가지 마음 → 26품 매칭), AI 마음 문답, 마음 기록·감사 일기(기기 저장). 공유 링크 `#card=품-게송` | `wisdom/`, `functions/api/counsel.js` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
-| `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
+| `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 2단계: Suno 스템 한꺼번에 불러오기, BPM·마디 격자·구간 표시(구간 반복·복제·삭제), 마이크 녹음(카운트인·메트로놈·지연 보정·테이크), 트랙 출처(AI/AI+편집/내 녹음), 덕킹. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
 | `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버, 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js` |
 | `/api/tracks` | `audioUrl` 있는 곡 목록 JSON (CORS `*`, 외부 게임 등에서 사용) | `functions/api/tracks.js` |
 | `/api/media` | R2 음원 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
@@ -178,19 +178,31 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 설정은 localStorage `rebroni-mastering-settings` (무드·실링·비트·모니터만 저장).
 
 ### Light DAW (`daw/`) — 관리자용
-- ES 모듈: `engine.js`(AudioContext·재생·`buildGraph`·파형 피크), `project.js`(데이터 모델·`History` 되돌리기·IndexedDB 저장),
-  `timeline.js`(눈금자·레인 캔버스, 클립 선택·이동·트림·페이드 핸들·자석), `export.js`(OfflineAudioContext 병합·WAV·MP3·Mastering 넘기기),
-  `daw.js`(트랙 헤더·툴바·클립 속성·음원 목록·단축키). MP3는 `mp3-worker.js` + `vendor/lamejs.iife.js`(LGPL-3.0, 수정 금지, `vendor/README.md`).
-- **비파괴 편집**: 원본 `AudioBuffer`는 그대로, 클립은 `{ start, offset, dur, gain(dB), fadeIn, fadeOut }`만 바꾼다.
+- 목적: AI(Suno) 음원에 **사람의 기여(허밍·내레이션 녹음, 구간 편곡)를 더하고 기록**하는 관리자 작업 도구. 유튜브 'Fully AI' 구독 수익 제외(2026-12) 대응,
+  유통사(KG MUSIC) 신고 항목은 작사·작곡·편곡·보컬별 AI 사용·참여 비중 → 트랙 출처(`origin`)가 3단계 제작 기록의 바탕.
+- ES 모듈: `engine.js`(AudioContext·재생·`buildGraph`·덕킹 `duckEnvelope`·메트로놈·파형 피크), `project.js`(데이터 모델·`upgrade()`·박자/구간 편집·`History`·IndexedDB 저장),
+  `timeline.js`(눈금자(구간 표시 줄+마디/초)·레인 캔버스, 클립 선택·이동·트림·페이드 핸들·자석), `export.js`(OfflineAudioContext 병합·WAV·MP3·Mastering 넘기기),
+  `recorder.js` + `rec-worklet.js`(마이크 녹음·지연 측정), `daw.js`(트랙 헤더·툴바·클립 속성·박자·구간·녹음 패널·음원 목록·단축키).
+  MP3는 `mp3-worker.js` + `vendor/lamejs.iife.js`(LGPL-3.0, 수정 금지, `vendor/README.md`).
+- **비파괴 편집**: 원본 `AudioBuffer`는 그대로, 클립은 `{ start, offset, dur, gain(dB), fadeIn, fadeOut, mute }`만 바꾼다(`mute` = 쉬는 테이크).
   실시간 재생과 내보내기가 **같은 `buildGraph()`**를 쓴다 — 미리 듣기 = 결과. 페이드·클립 음량 식은 `clipEnvelope()` 하나(타임라인 파형 그림도 이 식).
 - 되돌리기는 프로젝트 JSON 스냅샷(`edit(fn)` 한 번 = 한 단계, 슬라이더·드래그는 `beginLive`/`endLive`로 한 단계). 원본 음원은 스냅샷에 넣지 않는다.
-- 저장: IndexedDB `rebroni-daw`(`sources` = 원본 Blob, `meta.project` = 프로젝트 JSON) — 이 기기에만, 서버 전송 없음. 새로고침·Mastering 다녀오기 후 이어 하기.
-- 트랙 높이는 `timeline.js`의 `TRACK_H`(88)와 `daw.css`의 `.th` 높이를 함께 맞춘다.
+- 프로젝트 JSON에 새 항목을 넣으면 `project.js`의 `upgrade()`에 기본값을 넣는다(저장된 예전 프로젝트 복원용) — `grid{bpm,sig,offset,show}`·`markers[]`·`duck{db,attack,release}`, 트랙 `origin`·`duck`.
+- 덕킹은 기준 트랙(`duck: true`)의 **클립 구간**으로 정한다(소리 크기 실측 아님) → 재생·내보내기가 같고 예측 가능. 뮤트·솔로가 바뀌면 재생을 다시 시작.
+- 구간 = 표시부터 다음 표시까지. `duplicateRange`/`deleteRange`는 모든 트랙의 클립을 경계에서 자르고(이은 곳은 10ms 페이드 `EDGE_FADE`) 뒤쪽 클립·표시를 민다/당긴다.
+- 메트로놈·카운트인은 `ctx.destination`으로 직접(마스터·미터·내보내기에 들어가지 않음). 0.15초 앞까지 예약하는 스케줄러(`_scheduleClicks`).
+- **녹음**: `getUserMedia`(에코 제거·잡음 억제·자동 음량 끔) → `AudioWorkletNode("rec-capture")`가 컨텍스트 프레임 기준으로 모노 수집(`begin(engine.startAt)`).
+  지연 보정은 비파괴 — 원본은 그대로 두고 클립 `offset`을 지연(초)만큼. 지연 값: [지연 측정](딸깍 8번 → 첫 소리 시각 중앙값) / 직접 입력 / 브라우저 추정(`outputLatency+baseLatency+track latency`).
+  녹음 중에는 녹음 트랙의 예전 테이크를 끄고 재생하며, 재생을 다시 시작하는 편집을 막는다. 새 테이크가 겹치는 예전 클립은 `mute`(쉬는 테이크) — 클립 속성에서 테이크를 고른다.
+  블루투스 헤드폰은 지연이 커서 녹음에 쓰지 않도록 안내(출력 지연 80ms 초과 시 경고).
+- 저장: IndexedDB `rebroni-daw`(`sources` = 원본 Blob(녹음은 24bit WAV), `meta.project` = 프로젝트 JSON) — 이 기기에만, 서버 전송 없음. 새로고침·Mastering 다녀오기 후 이어 하기.
+  기기 설정(마이크 장치·지연·카운트인·메트로놈·모니터)은 localStorage `rebroni-daw-settings`.
+- 트랙 높이는 `timeline.js`의 `TRACK_H`(104)와 `daw.css`의 `.th` 높이를, 눈금자 높이는 `RULER_H`(40)와 `.ruler-wrap` 높이를 함께 맞춘다.
 - 사이트 앨범 음원 불러오기는 펼칠 때만 `loadAlbums()`(`../data-service.js`) → `audioUrl` fetch.
 - 아직 로그인 확인 없음(브라우저 안에서만 처리하므로). **AI 기능(Pages Functions)을 붙일 때는 서버에서 `/api/media`와 같은 방식(Firebase ID 토큰 → `admins/{uid}`)으로 관리자 확인**을 하고, 화면에도 로그인 단계를 넣는다.
-- `localhost`에서만 `window.__daw`로 자동 시험 가능.
-- 캐시 버스팅: `index.html`의 `daw.css?v=`·`daw.js?v=`, 모듈 import의 `engine.js?v=`·`project.js?v=`·`timeline.js?v=`·`export.js?v=`
-  (**같은 모듈은 모든 import에서 같은 숫자** — 다르면 두 번 실행된다), `export.js`의 `mp3-worker.js?v=`, worker의 `vendor/lamejs.iife.js?v=`.
+- `localhost`에서만 `window.__daw`로 자동 시험 가능. 녹음 시험은 `getUserMedia`를 `createMediaStreamDestination()`(마스터 출력)으로 바꿔 끼워 정렬(상관)을 확인한다.
+- 캐시 버스팅: `index.html`의 `daw.css?v=`·`daw.js?v=`, 모듈 import의 `engine.js?v=`·`project.js?v=`·`timeline.js?v=`·`export.js?v=`·`recorder.js?v=`
+  (**같은 모듈은 모든 import에서 같은 숫자** — 다르면 두 번 실행된다), `export.js`의 `mp3-worker.js?v=`, worker의 `vendor/lamejs.iife.js?v=`, `recorder.js`의 `rec-worklet.js?v=`.
 
 ## 로컬 실행
 
