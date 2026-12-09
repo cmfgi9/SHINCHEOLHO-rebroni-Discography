@@ -11,7 +11,7 @@
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml">
   <!-- 파일 수정 배포 시 ?v= 숫자를 올려주면 브라우저 캐시가 즉시 갱신됩니다 -->
   <link rel="stylesheet" href="../visualizer/viz.css?v=1">
-  <link rel="stylesheet" href="daw.css?v=1">
+  <link rel="stylesheet" href="daw.css?v=3">
 </head>
 
 <body>
@@ -27,7 +27,8 @@
       <button class="tb" id="btn-home" title="처음으로 (Home)" aria-label="처음으로">⏮</button>
       <button class="tb play" id="btn-play" title="재생 / 일시정지 (Space)" aria-label="재생">▶</button>
       <button class="tb" id="btn-stop" title="정지 후 처음으로" aria-label="정지">■</button>
-      <span class="clock"><b id="time-now">0:00.000</b><span class="muted"> / <span id="time-len">0:00.000</span></span></span>
+      <button class="tb rec" id="btn-rec" title="녹음 / 멈춤 (R) — ● 표시한 트랙에, 없으면 새 '내 녹음' 트랙에 녹음">● 녹음</button>
+      <span class="clock"><b id="time-now">0:00.000</b><span class="muted"> / <span id="time-len">0:00.000</span></span><span class="bb" id="time-bar"></span></span>
     </div>
     <div class="group">
       <button class="tb" id="btn-split" title="재생 위치에서 자르기 (S) — 선택한 클립, 선택이 없으면 재생 위치에 걸친 모든 클립">자르기</button>
@@ -37,7 +38,8 @@
     <div class="group">
       <button class="tb" id="btn-undo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기">↶</button>
       <button class="tb" id="btn-redo" title="다시 하기 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="다시 하기">↷</button>
-      <button class="tb toggle on" id="btn-snap" title="자석: 클립 끝·재생 위치에 붙이기 (N)">자석</button>
+      <button class="tb toggle on" id="btn-snap" title="자석: 클립 끝·재생 위치·구간 표시(격자를 켜면 박·마디)에 붙이기 (N)">자석</button>
+      <button class="tb toggle" id="btn-metro" title="메트로놈 — 재생·녹음 중 박자 소리 (K). 내보내기에는 들어가지 않습니다">♩</button>
     </div>
     <div class="group">
       <button class="tb" id="btn-zout" title="축소 (−)" aria-label="축소">−</button>
@@ -46,6 +48,8 @@
     </div>
     <div class="group right">
       <button class="tb" id="btn-add-track">+ 트랙</button>
+      <label class="tb" for="stem-input" title="Suno에서 내려받은 스템 여러 개를 한 번에 — 모두 0초에, 보컬·드럼·베이스… 순서로 트랙을 만듭니다">Suno 스템</label>
+      <input id="stem-input" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg,.opus" multiple hidden>
       <label class="tb primary" for="file-input" title="음원 파일 추가 (여러 개 가능)">음원 추가</label>
       <input id="file-input" type="file" accept="audio/*,.wav,.flac,.aif,.aiff,.mp3,.m4a,.aac,.ogg,.opus" multiple hidden>
     </div>
@@ -94,13 +98,71 @@
           <input type="range" id="ins-fi" min="0" max="10" step="0.05"></label>
         <label class="field">페이드 아웃 <output id="ins-fo-out"></output>
           <input type="range" id="ins-fo" min="0" max="10" step="0.05"></label>
+        <div class="takes" id="ins-takes" hidden></div>
         <div class="row">
+          <button class="btn small" id="ins-mute">쉬게 하기</button>
           <button class="btn small" id="ins-split">재생 위치에서 자르기</button>
           <button class="btn small" id="ins-dup">복제</button>
           <button class="btn small" id="ins-reset">음량·페이드 초기화</button>
           <button class="btn small danger" id="ins-del">삭제</button>
         </div>
       </div>
+    </section>
+
+    <!-- 박자 · 구간 -->
+    <section class="card" id="grid-card">
+      <div class="card-head"><strong>박자 · 구간</strong><span class="muted small">곡 구성대로 나누고 구간째 편곡</span></div>
+      <div class="row">
+        <label class="field inline">BPM <input type="number" id="g-bpm" min="30" max="300" step="0.1" class="num"></label>
+        <button class="btn small" id="g-tap" title="박자에 맞춰 여러 번 누르면 BPM을 잽니다">탭</button>
+        <label class="field inline">박자
+          <select id="g-sig" class="select"><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="6">6/8</option></select></label>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="g-show"> 마디 격자 · 박자 자석</label>
+        <button class="btn small" id="g-here" title="재생 위치를 1마디 1박으로 맞춥니다 (곡 첫 박에 재생 위치를 두고 누르세요)">1마디 = 재생 위치</button>
+      </div>
+      <div class="row">
+        <select id="mk-name" class="select" aria-label="구간 이름">
+          <option>Intro</option><option>Verse</option><option>Pre-Chorus</option><option>Chorus</option><option>Bridge</option><option>Interlude</option><option>Outro</option></select>
+        <button class="btn small" id="mk-add" title="재생 위치에 구간 시작 표시 (M)">＋ 구간 표시</button>
+      </div>
+      <ul class="mk-list" id="mk-list"></ul>
+      <p class="muted small" id="mk-empty">재생 위치에 구간 표시를 넣으면 Intro·Verse·Chorus처럼 곡을 나눠, 구간째 반복·복제·삭제할 수 있습니다.</p>
+      <div class="row" id="mk-actions" hidden>
+        <button class="btn small" id="mk-loop" title="고른 구간만 되풀이해 재생">구간 반복</button>
+        <button class="btn small" id="mk-dup" title="고른 구간을 바로 뒤에 한 번 더 넣습니다 (모든 트랙)">구간 복제 →</button>
+        <button class="btn small danger" id="mk-cut" title="고른 구간을 지우고 뒤쪽을 당깁니다 (모든 트랙)">구간 지우기</button>
+      </div>
+    </section>
+
+    <!-- 녹음 · 덕킹 -->
+    <section class="card" id="rec-card">
+      <div class="card-head"><strong>녹음 · 덕킹</strong><span class="muted small">허밍·내레이션 — 이 기기에만 저장</span></div>
+      <div class="row">
+        <select id="r-dev" class="select" aria-label="마이크"><option value="">기본 마이크</option></select>
+        <button class="btn small" id="r-open">마이크 켜기</button>
+      </div>
+      <div class="meter-row">
+        <span class="muted small">입력</span>
+        <div class="meters one" aria-label="마이크 입력 레벨"><i id="r-meter"></i></div>
+        <span class="clip-led" id="r-clip" title="입력이 너무 큼 — 마이크 음량을 낮추거나 조금 떨어져서 (눌러서 지우기)">CLIP</span>
+      </div>
+      <div class="row">
+        <label class="field inline">카운트인
+          <select id="r-count" class="select"><option value="0">없음</option><option value="1">1마디</option><option value="2">2마디</option></select></label>
+        <label class="field inline">메트로놈 <input type="range" id="r-mvol" min="0" max="1" step="0.05"></label>
+      </div>
+      <div class="row">
+        <span class="small">지연 보정 <b id="r-lat-out">—</b></span>
+        <button class="btn small" id="r-lat-measure" title="헤드폰을 마이크에 대고 딸깍 소리로 지연을 잽니다">지연 측정</button>
+        <label class="field inline">직접 <input type="number" id="r-lat-ms" class="num" min="0" max="1000" step="1" placeholder="자동"> ms</label>
+      </div>
+      <p class="muted small warn" id="r-bt" hidden>출력 지연이 큽니다. 블루투스 헤드폰이면 녹음할 때는 유선(AUX)으로 연결하세요.</p>
+      <label class="check"><input type="checkbox" id="r-mon"> 내 목소리 듣기 (컴퓨터를 거쳐 조금 늦게 들림 — 마이크의 헤드폰 단자를 쓰면 끄세요)</label>
+      <label class="field">덕킹 양 <output id="d-out"></output>
+        <input type="range" id="d-db" min="-20" max="-2" step="0.5"></label>
+      <p class="muted small">트랙 헤더의 <b>●</b>로 녹음할 트랙을, <b>⇩</b>로 덕킹 기준(내레이션) 트랙을 고릅니다. 기준 트랙의 클립이 나오는 동안 다른 트랙이 덕킹 양만큼 낮아집니다(내보내기에도 적용).</p>
     </section>
 
     <!-- 음원 목록 -->
@@ -147,13 +209,13 @@
   </main>
 
   <footer class="keys muted small">
-    단축키 — Space 재생/일시정지 · S 자르기 · Delete 삭제 · Ctrl+D 복제 · Ctrl+Z / Ctrl+Shift+Z 되돌리기/다시 · N 자석 · +/− 확대/축소 · F 전체 보기 · Home 처음으로
+    단축키 — Space 재생/일시정지 · R 녹음 · K 메트로놈 · M 구간 표시 · S 자르기 · Delete 삭제 · Ctrl+D 복제 · Ctrl+Z / Ctrl+Shift+Z 되돌리기/다시 · N 자석 · +/− 확대/축소 · F 전체 보기 · Home 처음으로
     <button class="btn small ghost" id="btn-new">새 프로젝트</button>
   </footer>
 
   <div class="busy" id="busy" hidden><div class="busy-box"><span id="busy-msg">처리 중…</span><div class="progress"><i id="busy-bar"></i></div></div></div>
 
-  <script type="module" src="daw.js?v=1"></script>
+  <script type="module" src="daw.js?v=6"></script>
 </body>
 
 </html>
