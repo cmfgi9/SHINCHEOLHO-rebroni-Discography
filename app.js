@@ -2,6 +2,10 @@
 
 import { loadAlbums } from "./data-service.js";
 
+// 사이트 루트(이 파일 위치) 기준 주소 — /music/ 등 하위 경로에서 불러도 커버·링크가 맞도록
+const ROOT = new URL("./", import.meta.url);
+const siteUrl = p => new URL(p, ROOT).href;
+
 /* ===== 테마 스위처 (Cosmic Dark / Nature Green) ===== */
 function initThemeSwitcher() {
   const btn = document.getElementById("theme-btn");
@@ -185,7 +189,7 @@ async function main() {
       const line2 = line2Parts.join(" · ");
 
       const coverHtml = a.cover
-        ? `<img src="${escapeHtml(a.cover)}"
+        ? `<img src="${escapeHtml(siteUrl(a.cover))}"
                  alt="${escapeHtml(a.title)} cover"
                  class="cover"
                  loading="lazy">`
@@ -200,7 +204,7 @@ async function main() {
       // 업로드된 음원이 있는 앨범은 명상 페이지에서 바로 들을 수 있음
       const hasAudio = (a.tracks || []).some(t => t.audioUrl && !t.unlisted);
       const meditateBtn = hasAudio
-        ? `<a href="meditate/?album=${encodeURIComponent(a.id)}" class="tbtn" title="명상 모드로 듣기 (타이머·자연의 소리와 함께)">🧘 Meditate</a>`
+        ? `<a href="${siteUrl("meditate/")}?album=${encodeURIComponent(a.id)}" class="tbtn" title="명상 모드로 듣기 (타이머·자연의 소리와 함께)">🧘 Meditate</a>`
         : "";
 
       const linksHtml = `

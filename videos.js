@@ -70,7 +70,7 @@ function showModal(id) {
   const album = albums.find(a => a.id === v.albumId);
   $("modal-links").innerHTML = `
     <a class="chip" href="${esc(watchUrl(v.id, v.isShort))}" target="_blank" rel="noopener">YouTube에서 보기 ↗</a>
-    ${album ? `<a class="chip" href="./#${esc(album.id)}">♪ ${esc(album.title)}</a>` : ""}
+    ${album ? `<a class="chip" href="music/#${esc(album.id)}">♪ ${esc(album.title)}</a>` : ""}
     <button class="chip" type="button" id="copy-link">링크 복사</button>
   `;
   $("copy-link").addEventListener("click", async e => {

@@ -44,6 +44,15 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
+    // 캐릭터 이미지: 누구나 읽기, 관리자만 업로드/삭제 (10MB 이하 이미지). 경로 characters/{캐릭터ID}/{파일}
+    match /characters/{charId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isAdmin();
+    }
+
     // 그 외 경로 차단
     match /{allPaths=**} {
       allow read, write: if false;

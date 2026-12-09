@@ -366,6 +366,22 @@ Firestore가 아닌 **Realtime Database**를 씁니다. 아래 설정 전에는 
 - Firebase Console → Realtime Database → **사용량** 탭을 가끔 확인하세요.
 - 익명 로그인 계정이 Authentication 목록에 쌓입니다(무료, 이용에 지장 없음).
 
+## 17. 캐릭터 (Characters)
+
+홈 히어로·캐릭터 띠·`/characters/` 페이지가 쓰는 캐릭터와 이미지 갤러리. 관리자 페이지의 **캐릭터** 탭에서 관리한다.
+
+1. **규칙 게시 (먼저)** — Firebase Console에서
+   - Firestore → 규칙: `firestore.rules` 전체를 붙여 넣고 게시 (`match /characters/{charId}` 추가분)
+   - Storage → 규칙: `storage.rules` 전체를 붙여 넣고 게시 (`match /characters/{charId}/{fileName}` 추가분)
+2. `admin.html` 로그인 → 캐릭터 탭 → **characters.json 가져오기** (설연·가이아·실비아·마리나 4명을 Firestore로 복사, 이미 있는 id는 건너뜀).
+3. 이후 추가·수정은 관리자에서: 새 캐릭터 → id(영문 소문자·숫자·`-`) → 이미지 끌어 놓기(여러 장) → 저장.
+   - 업로드한 이미지는 브라우저에서 480/800/1800px WebP(안 되면 JPEG) 세 크기로 줄여 Storage `characters/{id}/`에 저장.
+   - 첫 번째 이미지 = 대표 이미지(★대표로 바꿀 수 있음). `focal`은 대표 이미지를 눌러 정한다.
+   - `published`가 꺼진 캐릭터는 공개 페이지에 나오지 않는다. `featured`면 홈 히어로에서 순환.
+
+데이터: `characters/{id}` = `name, nameEn, guide(''|music|healing|studio|story), featured, published, order, focal, description, descriptionEn, albumIds[], images[{id, sm, md, lg, w, h, caption, paths[]}], createdAt, updatedAt`.
+공개 페이지는 `where('published','==',true)`로 조회하며, 실패하거나 비어 있으면 `characters.json`으로 대체한다.
+
 ## 이후 운영 방법 (새 앨범 발매 시)
 
 1. admin.html 접속 → **+ 새 앨범** → 폼 입력
