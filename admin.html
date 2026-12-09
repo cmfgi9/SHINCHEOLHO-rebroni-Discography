@@ -228,6 +228,34 @@
     .vid-row .t strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .vid-row .t small { color: var(--muted); display: block; }
     #v-preview { margin-top: 10px; width: 240px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+
+    /* ----- 캐릭터 관리 (admin-characters.js) ----- */
+    .char-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .char-row:last-child { border-bottom: none; }
+    .char-row img { width: 48px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--panel2); flex: none; }
+    .char-row .t { flex: 1; min-width: 0; }
+    .char-row .t small { color: var(--muted); display: block; }
+    .cm-backdrop { position: fixed; inset: 0; z-index: 2000; background: rgba(0, 0, 0, .6); overflow-y: auto; padding: 24px 12px; }
+    .cm-panel { max-width: 920px; margin: 0 auto; }
+    .cm-top { display: grid; grid-template-columns: 1fr 170px; gap: 18px; }
+    .cm-check { display: flex; align-items: center; gap: 6px; margin: 6px 0; font-size: 14px; color: inherit; }
+    .cm-focal-box { position: relative; width: 120px; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); cursor: crosshair; background: var(--panel2); }
+    .cm-focal-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .cm-focal-box i { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
+    .cm-focal input { margin-top: 6px; width: 120px; }
+    .cm-albums { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+    .cm-albums label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: inherit; }
+    .cm-drop { border: 2px dashed var(--line); border-radius: 12px; padding: 16px; text-align: center; margin-top: 10px; }
+    .cm-drop.over { border-color: var(--accent); background: var(--panel2); }
+    .cm-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+    .cm-img { border: 1px solid var(--line); border-radius: 10px; padding: 6px; position: relative; }
+    .cm-img.is-cover { border-color: var(--accent); }
+    .cm-img img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; display: block; background: var(--panel2); }
+    .cm-img .tag { position: absolute; top: 10px; left: 10px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: #fff; }
+    .cm-img input { margin-top: 6px; font-size: 12px; padding: 6px 8px; }
+    .cm-img .row { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+    .cm-img .row .btn { padding: 3px 7px; font-size: 12px; }
+    @media (max-width: 640px) { .cm-top { grid-template-columns: 1fr; } }
   </style>
 </head>
 
@@ -287,6 +315,21 @@
         <div id="admin-subs-list"></div>
         <div class="status" id="subs-admin-status"></div>
       </fieldset>
+    </section>
+
+    <!-- 3-0) 캐릭터 목록 (Characters) — admin-characters.js. 앨범 목록이 보일 때만 함께 보인다 -->
+    <section class="card hidden" id="view-chars">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <h2 style="flex:1; margin:8px 0;">캐릭터 (Characters)</h2>
+        <button class="btn primary" id="btn-new-char">+ 새 캐릭터</button>
+        <button class="btn" id="btn-import-chars">characters.json 가져오기</button>
+        <a class="btn" href="characters/" target="_blank" style="text-decoration:none;">공개 페이지 보기</a>
+      </div>
+      <p class="muted">앨범별 캐릭터와 이미지 모음을 관리합니다. 첫 번째 이미지가 <b>대표 이미지</b>(홈·카드)이고,
+        <b>메인 순환</b>을 켠 캐릭터는 홈 첫 화면에서 차례로 바뀝니다. 이미지는 올릴 때 세 크기(480·800·1800px)로 자동 변환됩니다.
+        Firestore에 캐릭터가 하나도 없으면 사이트는 <code>characters.json</code>을 씁니다.</p>
+      <div id="char-list"></div>
+      <div class="status" id="char-list-status"></div>
     </section>
 
     <!-- 3-1) 창작 노트 목록 (Creator's Journal) -->
@@ -666,7 +709,89 @@
     </section>
   </main>
 
+
+  <!-- 캐릭터 편집 창 (admin-characters.js) -->
+  <div class="cm-backdrop hidden" id="char-modal" role="dialog" aria-modal="true" aria-labelledby="c-title">
+    <div class="cm-panel card">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <h2 id="c-title" style="flex:1; margin:4px 0;">캐릭터 편집</h2>
+        <button class="btn small" id="c-close" type="button">닫기 ✕</button>
+      </div>
+
+      <div class="cm-top">
+        <div>
+          <div class="grid2">
+            <div>
+              <label for="c-id">ID (영문 소문자·숫자·하이픈, 주소에 쓰임)</label>
+              <input type="text" id="c-id" maxlength="40" placeholder="seolyeon">
+            </div>
+            <div>
+              <label for="c-order">순서 (작을수록 앞)</label>
+              <input type="text" id="c-order" inputmode="numeric" placeholder="0">
+            </div>
+            <div>
+              <label for="c-name">이름</label>
+              <input type="text" id="c-name" maxlength="60" placeholder="설연">
+            </div>
+            <div>
+              <label for="c-nameEn">영문 이름</label>
+              <input type="text" id="c-nameEn" maxlength="60" placeholder="Seolyeon">
+            </div>
+            <div>
+              <label for="c-guide">안내하는 영역</label>
+              <select id="c-guide">
+                <option value="">(없음)</option>
+                <option value="music">Music &amp; Archive</option>
+                <option value="healing">Healing Space</option>
+                <option value="studio">Creator Tools</option>
+                <option value="story">Story &amp; Fan</option>
+              </select>
+            </div>
+            <div>
+              <label>표시</label>
+              <label class="cm-check"><input type="checkbox" id="c-published" checked> 공개</label>
+              <label class="cm-check"><input type="checkbox" id="c-featured"> 홈 메인 순환에 넣기</label>
+            </div>
+          </div>
+        </div>
+        <div class="cm-focal">
+          <label>대표 이미지 기준점 (눌러서 지정)</label>
+          <div class="cm-focal-box" id="c-focal-box" title="모바일·카드에서 잘릴 때 이 점이 보이도록 맞춥니다"><img id="c-focal-img" alt=""><i id="c-focal-dot"></i></div>
+          <input type="text" id="c-focal" maxlength="20" placeholder="50% 22%">
+        </div>
+      </div>
+
+      <label for="c-desc">소개 (한국어)</label>
+      <textarea id="c-desc" maxlength="3000" placeholder="캐릭터의 이야기, 세계관, 연결된 앨범과의 관계…"></textarea>
+      <label for="c-descEn">소개 (English)</label>
+      <textarea id="c-descEn" maxlength="3000"></textarea>
+
+      <label>연결 앨범</label>
+      <div class="cm-albums" id="c-albums"></div>
+
+      <fieldset>
+        <legend>이미지 <span id="c-img-count"></span></legend>
+        <div class="cm-drop" id="c-drop">
+          <p style="margin:0">이미지를 여기로 끌어다 놓거나 <button class="btn small" type="button" id="c-pick">파일 선택</button> (여러 장 가능 · JPG·PNG·WebP)</p>
+          <input type="file" id="c-files" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          <div class="status" id="c-up-status"></div>
+        </div>
+        <div class="cm-images" id="c-images"></div>
+      </fieldset>
+
+      <div class="actions">
+        <button class="btn primary" id="c-save" type="button">저장</button>
+        <button class="btn" id="c-cancel" type="button">취소</button>
+        <a class="btn" id="c-view" href="#" target="_blank" style="text-decoration:none;">공개 페이지</a>
+        <span style="flex:1"></span>
+        <button class="btn danger" id="c-delete" type="button">캐릭터 삭제</button>
+      </div>
+      <div class="status" id="c-status"></div>
+    </div>
+  </div>
+
   <script type="module" src="admin.js"></script>
+  <script type="module" src="admin-characters.js?v=1"></script>
 </body>
 
 </html>

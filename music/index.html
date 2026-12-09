@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Music &amp; Archive | Rebroni Music</title>
+  <meta name="description"
+    content="Official discography of SHINCHEOLHO-rebroni · Rebroni Music. Explore all albums and tracks with streaming links.">
+  <!-- 테마를 CSS 로드 전에 적용해 깜빡임 방지 -->
+  <script>
+    try { document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "dark"); }
+    catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
+  </script>
+  <!-- 파일 수정 배포 시 ?v= 숫자를 올려주면 브라우저 캐시가 즉시 갱신됩니다 -->
+  <link rel="stylesheet" href="../site.css?v=2">
+  <link rel="stylesheet" href="../visualizer/fonts/fonts.css">
+  <link rel="stylesheet" href="../styles.css?v=9">
+
+  <meta property="og:title" content="SHINCHEOLHO-rebroni | Discography">
+  <meta property="og:description" content="Official discography of SHINCHEOLHO-rebroni · Rebroni Music">
+  <meta property="og:image" content="https://music.rebroni.com/ep1-beyondgoldengate.jpg">
+  <meta property="og:url" content="https://music.rebroni.com/music/">
+  <meta property="og:type" content="music.album">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SHINCHEOLHO-rebroni | Discography">
+</head>
+
+<body data-page="music" data-theme-external>
+
+  <!-- 공통 상단 메뉴 (site-nav.js) -->
+  <div id="rb-header"></div>
+
+  <!-- Sticky top bar: quick menu button + album nav + search -->
+  <div id="stickybar" class="stickybar">
+    <button id="quick-menu-btn" class="iconbtn" aria-label="Open albums menu">Albums</button>
+    <button id="playlist-btn" class="iconbtn" aria-label="Open playlist" style="margin-left:8px;">▶ Playlist</button>
+    <a href="../videos.html" class="iconbtn" aria-label="Open videos" title="유튜브 영상 모음" style="margin-left:8px; text-decoration:none;">Videos</a>
+    <a href="../characters/" class="iconbtn" aria-label="Open characters" title="앨범 캐릭터 갤러리" style="margin-left:8px; text-decoration:none;">Characters</a>
+    <button id="theme-btn" class="iconbtn" aria-label="Switch theme" title="테마 전환" style="margin-left:8px;">🌿</button>
+    <!-- Fan Wall: 커뮤니티(Firebase)가 켜졌을 때만 community.js가 표시 -->
+    <a href="#guestbook" id="fanwall-btn" class="iconbtn" aria-label="Go to Fan Wall" title="방명록 바로가기" style="margin-left:8px; text-decoration:none;" hidden>Fan Wall</a>
+    <nav id="album-nav" class="album-nav" aria-label="Album navigation"></nav>
+
+
+    <div class="search-wrap">
+      <input type="search" id="search" placeholder="Search albums & tracks…" aria-label="Search">
+    </div>
+  </div>
+
+  <!-- Hero section -->
+  <header class="hero">
+    <h1>Music &amp; Archive</h1>
+    <p>SHINCHEOLHO-rebroni · Official Discography<br><span class="en-sub">전곡 감상 · 플레이리스트 · 가사 · 스트리밍 링크</span></p>
+  </header>
+
+  <!-- Albums container (rendered by app.js) -->
+  <main id="albums"></main>
+
+  <!-- Community: Newsletter + Fan Wall (rendered/controlled by community.js) -->
+  <section class="community hidden" id="community">
+
+    <div class="community-box" id="subscribe-box">
+      <h2>Stay Tuned</h2>
+      <p class="community-sub">rebroni의 다음 우주 여정(새 앨범 소식)을 이메일로 받아보세요.<br>
+        <span class="en-sub">Get notified when a new album drops.</span></p>
+      <form id="subscribe-form" class="subscribe-form">
+        <input type="email" id="subscribe-email" placeholder="your@email.com" maxlength="150" required>
+        <button class="tbtn" type="submit">Subscribe</button>
+      </form>
+      <p class="community-note">구독 시 이메일 주소는 새 소식 발송에만 사용됩니다. <a href="../privacy.html">개인정보 처리방침</a></p>
+      <p class="community-status" id="subscribe-status"></p>
+      <details class="unsub" id="unsub-box">
+        <summary>구독 해지 (Unsubscribe)</summary>
+        <form id="unsub-form" class="subscribe-form">
+          <input type="email" id="unsub-email" placeholder="구독한 이메일 주소" maxlength="150" required>
+          <button class="tbtn" type="submit">해지하기</button>
+        </form>
+        <p class="community-status" id="unsub-status"></p>
+      </details>
+    </div>
+
+    <div class="community-box" id="guestbook">
+      <h2>Fan Wall</h2>
+      <p class="community-sub">응원 한마디를 남겨주세요. 닉네임과 비밀번호만 있으면 됩니다.<br>
+        <span class="en-sub">Leave a message — just a nickname and a password.</span></p>
+      <form id="gb-form" class="gb-form">
+        <div class="gb-row">
+          <input type="text" id="gb-name" placeholder="닉네임 (Nickname)" maxlength="20" required>
+          <input type="password" id="gb-pw" placeholder="비밀번호 (삭제용)" maxlength="30" required>
+        </div>
+        <textarea id="gb-message" placeholder="응원 메시지 (최대 500자)" maxlength="500" required></textarea>
+        <button class="tbtn" type="submit">남기기 (Post)</button>
+      </form>
+      <p class="community-note">닉네임과 메시지는 공개됩니다. 실명·연락처는 적지 말아 주세요. <a href="../privacy.html">개인정보 처리방침</a></p>
+      <p class="community-status" id="gb-status"></p>
+      <div id="gb-list" class="gb-list"></div>
+    </div>
+
+  </section>
+
+  <!-- 공통 푸터 (site-nav.js) — QR 버튼 #qr-btn은 아래 #qr-modal과 app.js가 연결 -->
+  <div id="rb-footer"></div>
+
+  <!-- Lyrics Modal -->
+  <div id="lyrics-modal" class="backdrop" style="z-index:1300;">
+    <div class="lyrics-panel" role="dialog" aria-labelledby="lyrics-title">
+      <div class="lyrics-head">
+        <h3 id="lyrics-title"></h3>
+        <button id="lyrics-close" class="iconbtn iconbtn-close" aria-label="Close lyrics">✕</button>
+      </div>
+      <div class="lyrics-body" id="lyrics-body"></div>
+    </div>
+  </div>
+
+  <!-- Quick menu drawer -->
+  <div id="quick-menu-backdrop" class="backdrop"></div>
+  <aside id="quick-menu" class="drawer" role="dialog" aria-labelledby="quick-menu-title" aria-hidden="true">
+    <div class="drawer-head">
+      <h2 id="quick-menu-title" class="drawer-title">Albums</h2>
+      <button id="quick-menu-close" class="iconbtn iconbtn-close" aria-label="Close menu">✕</button>
+    </div>
+    <p class="drawer-sub">Jump to any album</p>
+    <nav id="quick-menu-links" class="drawer-links" aria-label="Album quick links"></nav>
+  </aside>
+
+  <!-- QR Code Modal -->
+  <div id="qr-modal" class="backdrop" style="display:flex;align-items:center;justify-content:center;z-index:1300;">
+    <img src="../QRcode-music.rebroni.com.jpg" alt="QR Code"
+      style="max-width:80vw; max-height:80vh; border-radius:16px; box-shadow:0 10px 40px rgba(0,0,0,0.8);">
+  </div>
+
+  <!-- Playlist: 곡 선택 모달 -->
+  <div id="pl-modal" class="backdrop" style="z-index:1300;">
+    <div class="pl-panel" role="dialog" aria-labelledby="pl-modal-title">
+      <div class="pl-head">
+        <h3 id="pl-modal-title">Playlist</h3>
+        <button id="pl-close" class="iconbtn iconbtn-close" aria-label="Close playlist">✕</button>
+      </div>
+      <p class="pl-help">듣고 싶은 곡을 선택하세요. 앨범 제목의 체크박스로 앨범 전체를 한 번에 선택할 수 있습니다.<br>
+        <span class="en-sub">Pick any tracks across all albums — select a whole album with its header checkbox.</span></p>
+
+      <div class="pl-toolbar">
+        <button class="tbtn" id="pl-select-all">전체 선택</button>
+        <button class="tbtn" id="pl-clear-all">전체 해제</button>
+        <input type="search" id="pl-search" placeholder="곡 검색…" aria-label="Search tracks in playlist">
+      </div>
+
+      <div class="pl-saved">
+        <div class="pl-saved-row">
+          <input type="text" id="pl-save-name" placeholder="플레이리스트 이름 (예: 드라이브용)" maxlength="30"
+            aria-label="Playlist name">
+          <button class="tbtn" id="pl-save">현재 선택 저장</button>
+        </div>
+        <div class="pl-saved-list" id="pl-saved-list"></div>
+      </div>
+
+      <div class="pl-body" id="pl-body"></div>
+
+      <div class="pl-foot">
+        <span class="pl-selected-count" id="pl-selected-count">0곡 선택됨</span>
+        <button class="tbtn tbtn-primary" id="pl-play-selected" disabled>선택곡 재생</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Playlist: 하단 고정 플레이어 -->
+  <div id="pl-bar" class="pl-bar" aria-label="Playlist player">
+    <div class="pl-video-wrap"><div id="pl-video"></div></div>
+    <div class="pl-now">
+      <strong id="pl-now-title">—</strong>
+      <span id="pl-now-sub"></span>
+    </div>
+    <div class="pl-controls">
+      <button class="pl-btn" id="pl-prev" aria-label="이전 곡">⏮</button>
+      <button class="pl-btn pl-btn-main" id="pl-toggle" aria-label="재생">▶</button>
+      <button class="pl-btn" id="pl-next" aria-label="다음 곡">⏭</button>
+      <span class="pl-position" id="pl-position"></span>
+      <div class="pl-vol">
+        <button class="pl-btn" id="pl-mute" aria-label="음소거" title="음소거">🔊</button>
+        <input type="range" id="pl-volume" min="0" max="100" value="80" step="1"
+          aria-label="볼륨" title="볼륨">
+      </div>
+      <button class="pl-btn" id="pl-shuffle" aria-label="셔플" title="셔플">🔀</button>
+      <button class="pl-btn" id="pl-repeat" aria-label="전체 반복" title="전체 반복">🔁</button>
+      <button class="pl-btn" id="pl-queue-btn" aria-label="재생 목록" title="재생 목록">☰</button>
+      <button class="pl-btn" id="pl-expand" aria-label="영상 펼치기" title="영상 펼치기">△</button>
+      <button class="pl-btn" id="pl-close-bar" aria-label="플레이어 닫기" title="닫기">✕</button>
+    </div>
+    <div class="pl-queue-panel" id="pl-queue-panel">
+      <div class="pl-queue-list" id="pl-queue-list"></div>
+    </div>
+  </div>
+
+  <button id="btn-back-to-top" class="btn-back-to-top" aria-label="Back to top">↑</button>
+
+  <script type="module" src="../site-nav.js?v=2"></script>
+  <script type="module" src="../app.js?v=9"></script>
+  <script type="module" src="../playlist.js?v=4"></script>
+  <script type="module" src="../community.js?v=4"></script>
+</body>
+
+</html>

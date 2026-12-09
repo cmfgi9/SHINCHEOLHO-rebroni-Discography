@@ -1,0 +1,53 @@
+{
+  "_comment": "폴백용 캐릭터 목록 — 운영 데이터는 Firestore characters 컬렉션(관리자 캐릭터 탭)이 우선이고, 읽기 실패·빈 컬렉션일 때만 이 파일을 쓴다. 이미지는 characters/{파일}.jpg(1152px)·-md.jpg(800px)·-sm.jpg(480px) 세 크기. featured=true면 홈 히어로에서 순환, 첫 번째가 기본. guide는 안내하는 영역(music·healing·studio·story). focal은 모바일에서 자를 기준점.",
+  "characters": [
+    {
+      "id": "seolyeon",
+      "name": "설연",
+      "nameEn": "Seolyeon",
+      "guide": "music",
+      "featured": true,
+      "focal": "50% 22%",
+      "images": ["seolyeon-2", "seolyeon-1"],
+      "albumIds": [],
+      "description": "",
+      "descriptionEn": ""
+    },
+    {
+      "id": "gaia",
+      "name": "가이아",
+      "nameEn": "Gaia",
+      "guide": "healing",
+      "featured": true,
+      "focal": "50% 24%",
+      "images": ["gaia"],
+      "albumIds": [],
+      "description": "",
+      "descriptionEn": ""
+    },
+    {
+      "id": "sylvia",
+      "name": "실비아",
+      "nameEn": "Sylvia",
+      "guide": "story",
+      "featured": true,
+      "focal": "50% 22%",
+      "images": ["sylvia"],
+      "albumIds": [],
+      "description": "",
+      "descriptionEn": ""
+    },
+    {
+      "id": "marina",
+      "name": "마리나",
+      "nameEn": "Marina",
+      "guide": "studio",
+      "featured": true,
+      "focal": "50% 20%",
+      "images": ["marina"],
+      "albumIds": [],
+      "description": "",
+      "descriptionEn": ""
+    }
+  ]
+}

@@ -4,213 +4,149 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SHINCHEOLHO-rebroni | Discography</title>
+  <title>Rebroni Music | SHINCHEOLHO-rebroni</title>
   <meta name="description"
-    content="Official discography of SHINCHEOLHO-rebroni · Rebroni Music. Explore all albums and tracks with streaming links.">
-  <!-- 테마를 CSS 로드 전에 적용해 깜빡임 방지 -->
+    content="SHINCHEOLHO-rebroni · Rebroni Music — 음악을 듣고, 쉬고, 만드는 곳. Albums, healing spaces, creator tools and the artist's journal.">
   <script>
+    // 예전 디스코그래피 주소(/#a3, /#guestbook 등)는 /music/으로 넘긴다. 홈 자체의 앵커만 남긴다.
+    (function () {
+      var h = location.hash;
+      if (h && h.length > 1 && !/^#(characters|portals|latest)$/.test(h)) location.replace("music/" + h);
+    })();
     try { document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "dark"); }
     catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
   </script>
-  <!-- 파일 수정 배포 시 ?v= 숫자를 올려주면 브라우저 캐시가 즉시 갱신됩니다 -->
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="visualizer/fonts/fonts.css">
+  <link rel="stylesheet" href="site.css?v=2">
+  <link rel="preload" as="image" href="characters/seolyeon-2-md.jpg"
+    imagesrcset="characters/seolyeon-2-md.jpg 800w, characters/seolyeon-2.jpg 1152w" imagesizes="(max-width: 820px) 78vw, 440px">
 
-  <meta property="og:title" content="SHINCHEOLHO-rebroni | Discography">
-  <meta property="og:description" content="Official discography of SHINCHEOLHO-rebroni · Rebroni Music">
-  <meta property="og:image" content="https://music.rebroni.com/ep1-beyondgoldengate.jpg">
-  <meta property="og:url" content="https://music.rebroni.com">
-  <meta property="og:type" content="music.album">
-
+  <meta property="og:title" content="Rebroni Music | SHINCHEOLHO-rebroni">
+  <meta property="og:description" content="음악을 듣고, 쉬고, 만드는 곳 · Listen, rest, and create with Rebroni Music">
+  <meta property="og:image" content="https://music.rebroni.com/characters/seolyeon-2.jpg">
+  <meta property="og:url" content="https://music.rebroni.com/">
+  <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="SHINCHEOLHO-rebroni | Discography">
+  <meta name="twitter:title" content="Rebroni Music | SHINCHEOLHO-rebroni">
 </head>
 
-<body>
+<body class="rb-page" data-page="home">
 
-  <!-- Sticky top bar: quick menu button + album nav + search -->
-  <div id="stickybar" class="stickybar">
-    <button id="quick-menu-btn" class="iconbtn" aria-label="Open albums menu">Albums</button>
-    <button id="playlist-btn" class="iconbtn" aria-label="Open playlist" style="margin-left:8px;">▶ Playlist</button>
-    <button id="qr-btn" class="iconbtn" aria-label="Open QR Code" style="margin-left:8px;">QR</button>
-    <button id="theme-btn" class="iconbtn" aria-label="Switch theme" title="테마 전환" style="margin-left:8px;">🌿</button>
-    <a href="rest/" class="iconbtn" aria-label="Open rest spaces" title="쉼터 · 촛불의 방 · 소원의 뜰 · 나를 찾는 명상 · 숲길 산책 · 푸른 바다" style="margin-left:8px; text-decoration:none;">Rest</a>
-    <a href="temple/" class="iconbtn" aria-label="Open online temple" title="온라인 법당 · 캐릭터로 함께 거닐며 합장·절·범종·연등" style="margin-left:8px; text-decoration:none;">Temple</a>
-    <a href="meditate/" class="iconbtn" aria-label="Open meditate" title="명상 · 수면 · 집중 사운드 (자연의 소리 믹서 · 타이머 · 호흡 가이드)" style="margin-left:8px; text-decoration:none;">Meditate</a>
-    <a href="visualizer/" class="iconbtn" aria-label="Open visualizer" title="비주얼라이저 · MP4 추출" style="margin-left:8px; text-decoration:none;">Visualizer</a>
-    <a href="lofi/" class="iconbtn" aria-label="Open lofi visualizer" title="Lofi 롱폼 영상 제작 (16:9 · 유튜브)" style="margin-left:8px; text-decoration:none;">Lofi</a>
-    <a href="mastering/" class="iconbtn" aria-label="Open mastering" title="AI 마스터링 · 라우드니스 분석" style="margin-left:8px; text-decoration:none;">Mastering</a>
-    <!-- Fan Wall: 커뮤니티(Firebase)가 켜졌을 때만 community.js가 표시 -->
-    <a href="#guestbook" id="fanwall-btn" class="iconbtn" aria-label="Go to Fan Wall" title="방명록 바로가기" style="margin-left:8px; text-decoration:none;" hidden>Fan Wall</a>
-    <a href="videos.html" class="iconbtn" aria-label="Open videos" title="유튜브 영상 모음" style="margin-left:8px; text-decoration:none;">Videos</a>
-    <a href="journal.html" class="iconbtn" aria-label="Open creator's journal" title="창작 노트" style="margin-left:8px; text-decoration:none;">Journal</a>
-    <a href="privacy.html" class="iconbtn" aria-label="Privacy policy" title="개인정보 처리방침" style="margin-left:8px; text-decoration:none;">Privacy</a>
-    <nav id="album-nav" class="album-nav" aria-label="Album navigation"></nav>
+  <div id="rb-header"></div>
 
-    <div class="sns-links">
-      <!-- 링크(href)만 준비된 주소로 바꾸세요 -->
-      <a href="https://instagram.com/cmfgi9cmfgi8" target="_blank" aria-label="Instagram" class="sns-btn">Instagram</a>
-      <a href="https://x.com/nowncom1" target="_blank" aria-label="X (Twitter)" class="sns-btn">X</a>
-      <a href="https://youtube.com/@Rebroni" target="_blank" aria-label="YouTube" class="sns-btn">YouTube</a>
-      <a href="https://facebook.com/charlieshin75" target="_blank" aria-label="Facebook" class="sns-btn">Facebook</a>
-    </div>
-
-    <div class="search-wrap">
-      <input type="search" id="search" placeholder="Search albums & tracks…" aria-label="Search">
-    </div>
-  </div>
-
-  <!-- Hero section -->
-  <header class="hero">
-    <h1>SHINCHEOLHO-rebroni</h1>
-    <p>Official Discography · Rebroni Music</p>
-  </header>
-
-  <!-- Albums container (rendered by app.js) -->
-  <main id="albums"></main>
-
-  <!-- Community: Newsletter + Fan Wall (rendered/controlled by community.js) -->
-  <section class="community hidden" id="community">
-
-    <div class="community-box" id="subscribe-box">
-      <h2>Stay Tuned</h2>
-      <p class="community-sub">rebroni의 다음 우주 여정(새 앨범 소식)을 이메일로 받아보세요.<br>
-        <span class="en-sub">Get notified when a new album drops.</span></p>
-      <form id="subscribe-form" class="subscribe-form">
-        <input type="email" id="subscribe-email" placeholder="your@email.com" maxlength="150" required>
-        <button class="tbtn" type="submit">Subscribe</button>
-      </form>
-      <p class="community-note">구독 시 이메일 주소는 새 소식 발송에만 사용됩니다. <a href="privacy.html">개인정보 처리방침</a></p>
-      <p class="community-status" id="subscribe-status"></p>
-      <details class="unsub" id="unsub-box">
-        <summary>구독 해지 (Unsubscribe)</summary>
-        <form id="unsub-form" class="subscribe-form">
-          <input type="email" id="unsub-email" placeholder="구독한 이메일 주소" maxlength="150" required>
-          <button class="tbtn" type="submit">해지하기</button>
-        </form>
-        <p class="community-status" id="unsub-status"></p>
-      </details>
-    </div>
-
-    <div class="community-box" id="guestbook">
-      <h2>Fan Wall</h2>
-      <p class="community-sub">응원 한마디를 남겨주세요. 닉네임과 비밀번호만 있으면 됩니다.<br>
-        <span class="en-sub">Leave a message — just a nickname and a password.</span></p>
-      <form id="gb-form" class="gb-form">
-        <div class="gb-row">
-          <input type="text" id="gb-name" placeholder="닉네임 (Nickname)" maxlength="20" required>
-          <input type="password" id="gb-pw" placeholder="비밀번호 (삭제용)" maxlength="30" required>
+  <main>
+    <!-- 히어로: 대표 캐릭터 순환 -->
+    <section class="rb-hero">
+      <div class="rb-wrap rb-hero-grid">
+        <div class="rb-hero-text">
+          <p class="rb-eyebrow">SHINCHEOLHO-REBRONI · REBRONI MUSIC</p>
+          <h1 class="rb-serif">소리로 짓는 우주,<br>쉼으로 돌아오는 길</h1>
+          <p class="rb-hero-lead">앨범마다 태어난 캐릭터와 함께 음악을 듣고, 쉬고, 만드는 곳.
+            <span class="rb-en">Listen, rest, and create — guided by the characters born from each album.</span></p>
+          <div class="rb-hero-cta">
+            <a class="rb-btn rb-btn-gold" href="music/">▶ 전곡 듣기 <small>Listen</small></a>
+            <a class="rb-btn" href="healing/">쉼터로 가기 <small>Rest</small></a>
+          </div>
         </div>
-        <textarea id="gb-message" placeholder="응원 메시지 (최대 500자)" maxlength="500" required></textarea>
-        <button class="tbtn" type="submit">남기기 (Post)</button>
-      </form>
-      <p class="community-note">닉네임과 메시지는 공개됩니다. 실명·연락처는 적지 말아 주세요. <a href="privacy.html">개인정보 처리방침</a></p>
-      <p class="community-status" id="gb-status"></p>
-      <div id="gb-list" class="gb-list"></div>
-    </div>
-
-  </section>
-
-  <!-- Footer -->
-  <footer>
-    <p>&copy; 2025–2026 SHINCHEOLHO-rebroni · Rebroni Music. All rights reserved.</p>
-    <p><a href="privacy.html" class="footer-link">개인정보 처리방침 (Privacy Policy)</a></p>
-  </footer>
-
-  <!-- Lyrics Modal -->
-  <div id="lyrics-modal" class="backdrop" style="z-index:1300;">
-    <div class="lyrics-panel" role="dialog" aria-labelledby="lyrics-title">
-      <div class="lyrics-head">
-        <h3 id="lyrics-title"></h3>
-        <button id="lyrics-close" class="iconbtn iconbtn-close" aria-label="Close lyrics">✕</button>
-      </div>
-      <div class="lyrics-body" id="lyrics-body"></div>
-    </div>
-  </div>
-
-  <!-- Quick menu drawer -->
-  <div id="quick-menu-backdrop" class="backdrop"></div>
-  <aside id="quick-menu" class="drawer" role="dialog" aria-labelledby="quick-menu-title" aria-hidden="true">
-    <div class="drawer-head">
-      <h2 id="quick-menu-title" class="drawer-title">Albums</h2>
-      <button id="quick-menu-close" class="iconbtn iconbtn-close" aria-label="Close menu">✕</button>
-    </div>
-    <p class="drawer-sub">Jump to any album</p>
-    <nav id="quick-menu-links" class="drawer-links" aria-label="Album quick links"></nav>
-  </aside>
-
-  <!-- QR Code Modal -->
-  <div id="qr-modal" class="backdrop" style="display:flex;align-items:center;justify-content:center;z-index:1300;">
-    <img src="QRcode-music.rebroni.com.jpg" alt="QR Code"
-      style="max-width:80vw; max-height:80vh; border-radius:16px; box-shadow:0 10px 40px rgba(0,0,0,0.8);">
-  </div>
-
-  <!-- Playlist: 곡 선택 모달 -->
-  <div id="pl-modal" class="backdrop" style="z-index:1300;">
-    <div class="pl-panel" role="dialog" aria-labelledby="pl-modal-title">
-      <div class="pl-head">
-        <h3 id="pl-modal-title">Playlist</h3>
-        <button id="pl-close" class="iconbtn iconbtn-close" aria-label="Close playlist">✕</button>
-      </div>
-      <p class="pl-help">듣고 싶은 곡을 선택하세요. 앨범 제목의 체크박스로 앨범 전체를 한 번에 선택할 수 있습니다.<br>
-        <span class="en-sub">Pick any tracks across all albums — select a whole album with its header checkbox.</span></p>
-
-      <div class="pl-toolbar">
-        <button class="tbtn" id="pl-select-all">전체 선택</button>
-        <button class="tbtn" id="pl-clear-all">전체 해제</button>
-        <input type="search" id="pl-search" placeholder="곡 검색…" aria-label="Search tracks in playlist">
-      </div>
-
-      <div class="pl-saved">
-        <div class="pl-saved-row">
-          <input type="text" id="pl-save-name" placeholder="플레이리스트 이름 (예: 드라이브용)" maxlength="30"
-            aria-label="Playlist name">
-          <button class="tbtn" id="pl-save">현재 선택 저장</button>
+        <div class="rb-hero-art">
+          <div class="rb-frame" id="hero-frame">
+            <img class="is-on" src="characters/seolyeon-2-md.jpg"
+              srcset="characters/seolyeon-2-md.jpg 800w, characters/seolyeon-2.jpg 1152w"
+              sizes="(max-width: 820px) 78vw, 440px" alt="설연 (Seolyeon)" style="object-position:50% 22%">
+          </div>
+          <div class="rb-hero-caption">
+            <span><span class="rb-serif" id="hero-name">설연</span> <span id="hero-name-en"
+                style="color:var(--rb-muted)">Seolyeon</span></span>
+            <div class="rb-dots" id="hero-dots" role="group" aria-label="대표 캐릭터 고르기"></div>
+          </div>
         </div>
-        <div class="pl-saved-list" id="pl-saved-list"></div>
       </div>
+    </section>
 
-      <div class="pl-body" id="pl-body"></div>
-
-      <div class="pl-foot">
-        <span class="pl-selected-count" id="pl-selected-count">0곡 선택됨</span>
-        <button class="tbtn tbtn-primary" id="pl-play-selected" disabled>선택곡 재생</button>
+    <!-- 4개 영역 입구 -->
+    <section class="rb-section" id="portals">
+      <div class="rb-wrap">
+        <div class="rb-section-head">
+          <div>
+            <h2 class="rb-serif">네 개의 문</h2>
+            <p>들을 곳, 쉴 곳, 만들 곳, 이야기 나눌 곳 · Four ways in</p>
+          </div>
+        </div>
+        <div class="rb-portals">
+          <a class="rb-portal" href="music/">
+            <img src="characters/seolyeon-1-sm.jpg" alt="" loading="lazy">
+            <span class="rb-portal-guide">안내 · 설연</span>
+            <span class="rb-portal-no">01 · MUSIC &amp; ARCHIVE</span>
+            <h3 class="rb-serif">음악과 아카이브</h3>
+            <p>전곡 감상과 나만의 플레이리스트, 영상과 캐릭터 갤러리</p>
+            <ul><li>Albums</li><li>Playlist</li><li>Videos</li><li>Characters</li></ul>
+          </a>
+          <a class="rb-portal" href="healing/">
+            <img src="characters/gaia-sm.jpg" alt="" loading="lazy">
+            <span class="rb-portal-guide">안내 · 가이아</span>
+            <span class="rb-portal-no">02 · HEALING SPACE</span>
+            <h3 class="rb-serif">쉼과 명상</h3>
+            <p>쉼터와 법당, 명상, 그리고 138억 년 성간 우주 여행</p>
+            <ul><li>Rest</li><li>Wisdom</li><li>Temple</li><li>Meditate</li><li>Interstellar</li></ul>
+          </a>
+          <a class="rb-portal" href="studio/">
+            <img src="characters/marina-sm.jpg" alt="" loading="lazy">
+            <span class="rb-portal-guide">안내 · 마리나</span>
+            <span class="rb-portal-no">03 · CREATOR TOOLS</span>
+            <h3 class="rb-serif">창작 도구</h3>
+            <p>음악으로 롱폼·숏폼 영상을 만들고 사운드를 다듬는 도구</p>
+            <ul><li>Visualizer</li><li>Lofi</li><li>Mastering</li><li>Light DAW</li></ul>
+          </a>
+          <a class="rb-portal" href="story/">
+            <img src="characters/sylvia-sm.jpg" alt="" loading="lazy">
+            <span class="rb-portal-guide">안내 · 실비아</span>
+            <span class="rb-portal-no">04 · STORY &amp; FAN</span>
+            <h3 class="rb-serif">이야기와 팬</h3>
+            <p>아티스트의 창작 노트와 팬들이 남긴 응원의 벽</p>
+            <ul><li>Journal</li><li>Fan Wall</li><li>Newsletter</li></ul>
+          </a>
+        </div>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <!-- Playlist: 하단 고정 플레이어 -->
-  <div id="pl-bar" class="pl-bar" aria-label="Playlist player">
-    <div class="pl-video-wrap"><div id="pl-video"></div></div>
-    <div class="pl-now">
-      <strong id="pl-now-title">—</strong>
-      <span id="pl-now-sub"></span>
-    </div>
-    <div class="pl-controls">
-      <button class="pl-btn" id="pl-prev" aria-label="이전 곡">⏮</button>
-      <button class="pl-btn pl-btn-main" id="pl-toggle" aria-label="재생">▶</button>
-      <button class="pl-btn" id="pl-next" aria-label="다음 곡">⏭</button>
-      <span class="pl-position" id="pl-position"></span>
-      <div class="pl-vol">
-        <button class="pl-btn" id="pl-mute" aria-label="음소거" title="음소거">🔊</button>
-        <input type="range" id="pl-volume" min="0" max="100" value="80" step="1"
-          aria-label="볼륨" title="볼륨">
+    <!-- 캐릭터 -->
+    <section class="rb-section" id="characters">
+      <div class="rb-wrap">
+        <div class="rb-section-head">
+          <div>
+            <h2 class="rb-serif">레브로니의 캐릭터</h2>
+            <p>앨범의 이야기에서 태어난 인물들 · Characters of the Rebroni universe</p>
+          </div>
+          <a class="rb-more" href="characters/">모두 보기 →</a>
+        </div>
+        <div class="rb-chars" id="char-grid"></div>
       </div>
-      <button class="pl-btn" id="pl-shuffle" aria-label="셔플" title="셔플">🔀</button>
-      <button class="pl-btn" id="pl-repeat" aria-label="전체 반복" title="전체 반복">🔁</button>
-      <button class="pl-btn" id="pl-queue-btn" aria-label="재생 목록" title="재생 목록">☰</button>
-      <button class="pl-btn" id="pl-expand" aria-label="영상 펼치기" title="영상 펼치기">△</button>
-      <button class="pl-btn" id="pl-close-bar" aria-label="플레이어 닫기" title="닫기">✕</button>
-    </div>
-    <div class="pl-queue-panel" id="pl-queue-panel">
-      <div class="pl-queue-list" id="pl-queue-list"></div>
-    </div>
-  </div>
+    </section>
 
-  <button id="btn-back-to-top" class="btn-back-to-top" aria-label="Back to top">↑</button>
+    <!-- 최신 앨범 + 소식 -->
+    <section class="rb-section" id="latest">
+      <div class="rb-wrap rb-split">
+        <div class="rb-panel rb-latest" id="latest-album">
+          <div>
+            <span class="rb-label">LATEST RELEASE</span>
+            <h3 class="rb-serif">최신 앨범을 불러오는 중…</h3>
+          </div>
+        </div>
+        <div class="rb-panel">
+          <span class="rb-label">STAY TUNED</span>
+          <h3 class="rb-serif" style="font-size:22px;margin-bottom:6px">다음 우주 여정 소식</h3>
+          <p style="color:var(--rb-muted);font-size:14px;margin:0 0 14px">새 앨범이 나오면 이메일로 알려 드려요.
+            <span class="rb-en">Get notified when a new album drops.</span></p>
+          <a class="rb-btn" href="music/#subscribe-box">구독하기 · Subscribe</a>
+        </div>
+      </div>
+    </section>
+  </main>
 
-  <script type="module" src="app.js?v=8"></script>
-  <script type="module" src="playlist.js?v=4"></script>
-  <script type="module" src="community.js?v=4"></script>
+  <div id="rb-footer"></div>
+
+  <script type="module" src="site-nav.js?v=2"></script>
+  <script type="module" src="home.js?v=2"></script>
 </body>
 
 </html>

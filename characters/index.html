@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Characters · 레브로니의 캐릭터 | Rebroni Music</title>
+  <meta name="description" content="앨범의 이야기에서 태어난 Rebroni Music의 캐릭터와 이미지 갤러리. Characters of the Rebroni universe.">
+  <script>
+    try { document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "dark"); }
+    catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
+  </script>
+  <link rel="stylesheet" href="../visualizer/fonts/fonts.css">
+  <link rel="stylesheet" href="../site.css?v=2">
+  <meta property="og:title" content="Characters · 레브로니의 캐릭터 | Rebroni Music">
+  <meta property="og:image" content="https://music.rebroni.com/characters/seolyeon-2.jpg">
+  <meta property="og:url" content="https://music.rebroni.com/characters/">
+</head>
+
+<body class="rb-page" data-page="music">
+  <div id="rb-header"></div>
+
+  <main id="char-main">
+    <section class="rb-section">
+      <div class="rb-wrap"><p style="color:var(--rb-muted)">캐릭터를 불러오는 중… · Loading</p></div>
+    </section>
+  </main>
+
+  <!-- 이미지 보기 (넘겨 보기) -->
+  <div class="rb-viewer" id="viewer" role="dialog" aria-modal="true" aria-label="이미지 보기">
+    <button type="button" class="rb-icon-btn rb-viewer-close" id="v-close" aria-label="닫기 (Close)">✕</button>
+    <button type="button" class="rb-viewer-nav prev" id="v-prev" aria-label="이전 이미지">‹</button>
+    <figure>
+      <img id="v-img" src="" alt="">
+      <figcaption><span id="v-caption"></span> <span class="rb-viewer-count" id="v-count"></span></figcaption>
+    </figure>
+    <button type="button" class="rb-viewer-nav next" id="v-next" aria-label="다음 이미지">›</button>
+  </div>
+
+  <div id="rb-footer"></div>
+  <script type="module" src="../site-nav.js?v=2"></script>
+  <script type="module" src="page.js?v=1"></script>
+</body>
+
+</html>
