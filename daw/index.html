@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Rebroni Light DAW</title>
+  <!-- 관리자용 작업 도구 — 검색에 노출하지 않음 (공개 메뉴·sitemap 미등록) -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0b12">
+  <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml">
+  <!-- 파일 수정 배포 시 ?v= 숫자를 올려주면 브라우저 캐시가 즉시 갱신됩니다 -->
+  <link rel="stylesheet" href="../visualizer/viz.css?v=1">
+  <link rel="stylesheet" href="daw.css?v=1">
+</head>
+
+<body>
+  <header class="topbar">
+    <a href="../admin.html" class="back" aria-label="관리자 페이지로 돌아가기">←</a>
+    <h1>Light DAW <span class="en-sub">AI 음원 편집</span></h1>
+    <span id="save-badge" class="badge">이 기기에 자동 저장</span>
+  </header>
+
+  <!-- 툴바 -->
+  <div class="toolbar" role="toolbar" aria-label="편집 도구">
+    <div class="group">
+      <button class="tb" id="btn-home" title="처음으로 (Home)" aria-label="처음으로">⏮</button>
+      <button class="tb play" id="btn-play" title="재생 / 일시정지 (Space)" aria-label="재생">▶</button>
+      <button class="tb" id="btn-stop" title="정지 후 처음으로" aria-label="정지">■</button>
+      <span class="clock"><b id="time-now">0:00.000</b><span class="muted"> / <span id="time-len">0:00.000</span></span></span>
+    </div>
+    <div class="group">
+      <button class="tb" id="btn-split" title="재생 위치에서 자르기 (S) — 선택한 클립, 선택이 없으면 재생 위치에 걸친 모든 클립">자르기</button>
+      <button class="tb" id="btn-dup" title="복제 (Ctrl+D)">복제</button>
+      <button class="tb" id="btn-del" title="삭제 (Delete)">삭제</button>
+    </div>
+    <div class="group">
+      <button class="tb" id="btn-undo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기">↶</button>
+      <button class="tb" id="btn-redo" title="다시 하기 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="다시 하기">↷</button>
+      <button class="tb toggle on" id="btn-snap" title="자석: 클립 끝·재생 위치에 붙이기 (N)">자석</button>
+    </div>
+    <div class="group">
+      <button class="tb" id="btn-zout" title="축소 (−)" aria-label="축소">−</button>
+      <button class="tb" id="btn-fit" title="전체 보기 (F)">전체</button>
+      <button class="tb" id="btn-zin" title="확대 (+)" aria-label="확대">+</button>
+    </div>
+    <div class="group right">
+      <button class="tb" id="btn-add-track">+ 트랙</button>
+      <label class="tb primary" for="file-input" title="음원 파일 추가 (여러 개 가능)">음원 추가</label>
+      <input id="file-input" type="file" accept="audio/*,.wav,.flac,.aif,.aiff,.mp3,.m4a,.aac,.ogg,.opus" multiple hidden>
+    </div>
+  </div>
+
+  <!-- 타임라인 -->
+  <section class="tl" id="tl" aria-label="멀티트랙 타임라인">
+    <div class="tl-row tl-top">
+      <div class="tl-corner"><span id="track-count" class="muted small">트랙 0개</span></div>
+      <div class="ruler-wrap" id="ruler-wrap">
+        <canvas id="ruler" aria-label="시간 눈금자 — 눌러서 재생 위치 이동"></canvas>
+        <div class="ph ph-ruler" id="ph-ruler"></div>
+      </div>
+    </div>
+    <div class="tl-body" id="tl-body">
+      <div class="tl-row">
+        <div class="tl-heads" id="heads"></div>
+        <div class="lanes-wrap" id="lanes-wrap">
+          <canvas id="lanes"></canvas>
+          <div class="ph" id="ph"></div>
+          <div class="empty" id="empty">
+            <b>음원 파일을 여기에 끌어다 놓으세요</b>
+            <span>WAV · MP3 · FLAC · M4A · OGG — 파일마다 새 트랙이 만들어집니다</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tl-row tl-bottom">
+      <div class="tl-corner muted small">Ctrl+휠 확대 · Shift+휠 이동</div>
+      <input type="range" id="hscroll" min="0" max="0" value="0" step="0.01" aria-label="가로 스크롤">
+    </div>
+  </section>
+
+  <main class="dock">
+    <!-- 선택한 클립 -->
+    <section class="card" id="inspector">
+      <div class="card-head"><strong>선택한 클립</strong><span class="muted small" id="ins-track"></span></div>
+      <p class="muted small" id="ins-empty">타임라인에서 클립을 누르면 음량·페이드를 조절할 수 있습니다.<br>
+        클립 가장자리를 끌면 앞뒤를 다듬고(트림), 선택한 클립 위쪽 흰 네모를 끌면 페이드가 생깁니다.</p>
+      <div id="ins-body" hidden>
+        <label class="field">이름 <input type="text" id="ins-name" maxlength="80"></label>
+        <p class="muted small" id="ins-info"></p>
+        <label class="field">클립 음량 <output id="ins-gain-out"></output>
+          <input type="range" id="ins-gain" min="-24" max="12" step="0.5"></label>
+        <label class="field">페이드 인 <output id="ins-fi-out"></output>
+          <input type="range" id="ins-fi" min="0" max="10" step="0.05"></label>
+        <label class="field">페이드 아웃 <output id="ins-fo-out"></output>
+          <input type="range" id="ins-fo" min="0" max="10" step="0.05"></label>
+        <div class="row">
+          <button class="btn small" id="ins-split">재생 위치에서 자르기</button>
+          <button class="btn small" id="ins-dup">복제</button>
+          <button class="btn small" id="ins-reset">음량·페이드 초기화</button>
+          <button class="btn small danger" id="ins-del">삭제</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 음원 목록 -->
+    <section class="card">
+      <div class="card-head"><strong>음원 목록</strong><span class="muted small">불러온 원본 — 편집해도 원본은 그대로</span></div>
+      <ul class="src-list" id="src-list"></ul>
+      <p class="muted small" id="src-empty">아직 불러온 음원이 없습니다.</p>
+      <details class="site-src">
+        <summary>사이트 앨범 음원 불러오기</summary>
+        <div class="row">
+          <select id="site-select" class="select"><option value="">목록을 불러오는 중…</option></select>
+          <button class="btn small" id="site-add" disabled>추가</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- 마스터 · 내보내기 -->
+    <section class="card">
+      <div class="card-head"><strong>마스터 · 내보내기</strong><span class="muted small" id="exp-len"></span></div>
+      <div class="meter-row">
+        <label class="field inline">마스터 <input type="range" id="master-vol" min="-24" max="6" step="0.5"><output id="master-out"></output></label>
+        <div class="meters" aria-label="출력 레벨"><i id="meter-l"></i><i id="meter-r"></i></div>
+        <span class="clip-led" id="clip-led" title="0 dBFS를 넘은 적이 있음 (눌러서 지우기)">CLIP</span>
+      </div>
+      <label class="field">파일 이름 <input type="text" id="exp-name" maxlength="80"></label>
+      <div class="seg" id="exp-format">
+        <button data-v="wav24" class="on">WAV 24bit</button><button data-v="wav16">WAV 16bit</button><button data-v="mp3">MP3</button>
+      </div>
+      <div class="row">
+        <label class="field inline">샘플레이트
+          <select id="exp-sr" class="select"><option value="48000">48 kHz</option><option value="44100">44.1 kHz</option></select></label>
+        <label class="field inline" id="exp-kbps-wrap" hidden>MP3
+          <select id="exp-kbps" class="select"><option value="320">320 kbps</option><option value="256">256 kbps</option><option value="192">192 kbps</option><option value="128">128 kbps</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="exp-guard" checked> 클리핑 방지 (피크가 −1 dBFS를 넘으면 전체 음량을 낮춤)</label>
+      <div class="row">
+        <button class="btn primary" id="exp-btn" disabled>내보내기</button>
+        <button class="btn" id="exp-master" disabled title="병합한 음원을 Mastering 페이지로 넘깁니다 (서버 업로드 없음)">Mastering으로 보내기 →</button>
+      </div>
+      <div class="progress" id="exp-prog" hidden><i></i></div>
+      <p class="muted small" id="exp-msg"></p>
+      <p class="muted small">음원은 이 브라우저 안에서만 처리됩니다. MP3 인코딩: LAME (<a href="vendor/README.md">lamejs, LGPL</a>)</p>
+    </section>
+  </main>
+
+  <footer class="keys muted small">
+    단축키 — Space 재생/일시정지 · S 자르기 · Delete 삭제 · Ctrl+D 복제 · Ctrl+Z / Ctrl+Shift+Z 되돌리기/다시 · N 자석 · +/− 확대/축소 · F 전체 보기 · Home 처음으로
+    <button class="btn small ghost" id="btn-new">새 프로젝트</button>
+  </footer>
+
+  <div class="busy" id="busy" hidden><div class="busy-box"><span id="busy-msg">처리 중…</span><div class="progress"><i id="busy-bar"></i></div></div></div>
+
+  <script type="module" src="daw.js?v=1"></script>
+</body>
+
+</html>
