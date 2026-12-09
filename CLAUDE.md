@@ -20,8 +20,11 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 
 | 경로 | 기능 | 주요 파일 |
 |---|---|---|
-| `/` | 디스코그래피(앨범·트랙·가사·검색·테마), 뉴스레터 구독/해지, 방명록(Fan Wall) | `index.html`, `app.js`, `community.js` |
-| `/` 하단 플레이어 | **전체 앨범 통합 Playlist** — 곡/앨범 선택, 이름 붙여 저장, 연속재생·셔플·반복·볼륨 | `playlist.js` |
+| `/` | **홈** — 대표 캐릭터 히어로(순환), 4개 영역 입구, 캐릭터 띠(→ 캐릭터 페이지), 최신 앨범, 구독 안내. 예전 주소 `/#a3`·`/#guestbook` 등은 `/music/#…`로 넘긴다(`index.html` 머리 스크립트) | `index.html`, `home.js`, `characters-data.js` |
+| `/characters/` | **캐릭터** — 목록, `?id=`별 상세(대표 이미지·소개·연결 앨범·이미지 갤러리·넘겨 보기 뷰어 ←/→/Esc·스와이프) | `characters/index.html`, `characters/page.js` |
+| `/healing/`·`/studio/`·`/story/` | **영역 허브** — Healing(Rest·Wisdom·Temple·Meditate + 엘리시아의 성간우주 명상여행 interstellar.rebroni.com), Studio(Visualizer·Lofi·Mastering·Light DAW 준비 중), Story(Journal·Fan Wall·뉴스레터). 정적 카드만 | `healing/`, `studio/`, `story/` |
+| `/music/` | **Music & Archive** — 디스코그래피(앨범·트랙·가사·검색·테마), 뉴스레터 구독/해지, 방명록(Fan Wall) | `music/index.html`, `app.js`, `community.js` |
+| `/music/` 하단 플레이어 | **전체 앨범 통합 Playlist** — 곡/앨범 선택, 이름 붙여 저장, 연속재생·셔플·반복·볼륨 | `playlist.js` |
 | `/videos.html` | **Videos** — 유튜브 영상 갤러리(앨범곡/미발매곡/기타/Shorts 필터, 앨범·검색, 공유 링크 `#v=ID`, `?album=ID`) | `videos.html`, `videos.js` |
 | `/journal.html` | **Journal(창작 노트)** — 공개 노트 타임라인, 태그 필터, 정렬, 노트별 링크 `#note-…` | `journal.html`, `journal.js` |
 | `/privacy.html` | **개인정보 처리방침** (시행일·변경 이력 포함) | `privacy.html` |
@@ -32,13 +35,21 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/temple/` | **온라인 법당** — 여러 사람이 기본 캐릭터로 절 마당·대웅전·공양간을 거닐며 합장·절(108배)·범종·목탁·좌복·연등 달기, 불전 공양(공양미·초·향·꽃), 공양간 음식 받기·나눠 주기. 안내 스님·법사 스님·공양주 보살(NPC), 📿 수행 메뉴(예불 순서 따라 하기·1분 명상·오늘의 법구·발원 노트·오늘의 수행·소리 설정), 법당 나누기(방 20곳·주소 `?room=N`), 오늘의 흔적(다녀간 이웃·합계), 레브로니 앨범 배경 음악. 자유 채팅 없음(정해진 인사말만). 실시간 동기화는 Firebase **Realtime Database** + 익명 로그인. PWA | `temple/`, `database.rules.json` |
 | `/wisdom/` | **마음 처방전** — 《법구경》 카드: 오늘의 카드 뽑기(하루 한 장), 고민별 처방(8가지 마음 → 26품 매칭), AI 마음 문답, 마음 기록·감사 일기(기기 저장). 공유 링크 `#card=품-게송` | `wisdom/`, `functions/api/counsel.js` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
-| `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버, 창작 노트 편집기, 영상 관리, 방명록·구독자 관리 | `admin.html`, `admin.js` |
+| `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버, 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js` |
 | `/api/tracks` | `audioUrl` 있는 곡 목록 JSON (CORS `*`, 외부 게임 등에서 사용) | `functions/api/tracks.js` |
 | `/api/media` | R2 음원 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
 | `/api/counsel` | 마음 문답 AI(Claude API). `POST {text, mood}` → `{empathy, insight, practice, cardIds, mood, crisis}`, `GET`은 AI 연결 여부. 키 없으면 503 → 화면이 키워드 매칭으로 대체 | `functions/api/counsel.js` |
 | `/media/*` | R2 음원 제공 (`tracks/`, `meditate/`만, Range·CORS `*`) | `functions/media/[[path]].js` |
 
 공용 모듈:
+- `site-nav.js` + `site.css` — 공통 상단 메뉴(Music·Healing·Studio·Story)와 푸터(SNS·QR·개인정보). `<div id="rb-header">`, `<div id="rb-footer">` 자리에 그리고,
+  `<body data-page="…">`로 현재 메뉴 표시. 링크는 모듈 위치(루트) 기준. 클래스는 모두 `rb-` 접두어(디스코그래피 `styles.css`와 충돌 방지).
+  `/music/`은 `data-theme-external`(테마는 app.js가 관리)이고, 기존 `.stickybar`를 `position: sticky`로 바꿔 쓴다(`body` 높이 `auto` 필요).
+- 캐릭터: `characters-data.js`의 `loadCharacters()` — Firestore `characters`(`published == true`) 우선, 실패·빈 컬렉션이면 `characters.json` 폴백.
+  이미지 객체 `{id, sm, md, lg, w, h, caption, paths[]}`, `images[0]`이 대표. 정적 이미지는 `characters/{이름}.jpg`(1152px)·`-md.jpg`(800px)·`-sm.jpg`(480px).
+  캐릭터 추가·이미지 업로드는 **관리자 캐릭터 탭**(`admin-characters.js`): 브라우저에서 480/800/1800px WebP(실패 시 JPEG)로 줄여 Storage `characters/{id}/`에 올린다.
+  저장 전 취소하면 새로 올린 파일을 지우고, 저장된 이미지 삭제는 저장할 때 파일까지 지운다.
+- `app.js`는 `/music/`에서 실행되므로 커버·명상 링크를 `siteUrl()`(모듈 위치 기준)로 만든다. 문서 기준 상대 경로를 새로 넣지 말 것.
 - `data-service.js` — 앨범 로딩: Firestore 우선 → 실패/빈 컬렉션이면 `albums.json` 폴백. `firebaseConfigReady()` 제공.
 - `youtube.js` — 유튜브 주소 파싱(watch/youtu.be/shorts/live/embed), 썸네일·재생 URL, 라이트 플레이어. admin·videos·journal 공용.
 - `journal-format.js` — 창작 노트 HTML **허용 목록 기반 정화(sanitize)** + 렌더링. admin 편집기와 공개 Journal 공용.
@@ -188,11 +199,12 @@ python -m http.server 8000
 | `subscribers/{email}` | 뉴스레터 구독자 (문서 ID = 이메일) | 관리자 / 누구나 등록·해지 |
 | `admins/{uid}` | 존재하면 관리자 (콘솔에서만 추가) | 본인 / 불가 |
 | RTDB `temple/…` | 온라인 법당 법당별 접속자·접속 표시·연등·오늘의 합계(절·공양·나눔)·방문 기록 (위 '온라인 법당' 참고, 규칙 `database.rules.json`) | 공개 / 익명 로그인 본인만(합계는 +1만) |
+| `characters/{id}` | 캐릭터: `name, nameEn, guide, featured, published, order, focal, description(En), albumIds[], images[]` (id는 영문 소문자·숫자·`-`) | `published`만 공개 / 관리자 |
 | `meditate/{autoId}` | 명상 콘텐츠: `kind(guided\|stem), title, titleEn, description, url, path, role, set, duration, order, published, …` | `published`만 공개 / 관리자 |
-| Storage `tracks/`, `journal/`, `meditate/`, 커버 | 음원, 노트 첨부(사진·음원 스케치), 명상 콘텐츠(R2 미연결 시), 커버 이미지 | 공개 / 관리자 |
+| Storage `tracks/`, `journal/`, `meditate/`, `characters/`, 커버 | 음원, 노트 첨부(사진·음원 스케치), 명상 콘텐츠(R2 미연결 시), 캐릭터 이미지(10MB 이하 image/*), 커버 이미지 | 공개 / 관리자 |
 | R2 `tracks/`, `meditate/` | R2 연결 시 음원 저장소. `audioPath`/`path`가 `r2:`로 시작 | 공개(`/media/`) / 관리자(`/api/media`) |
 
-- `notes`, `videos`, `meditate`는 공개 페이지에서 **반드시 `where('published', '==', true)`로 조회**해야 보안 규칙을 통과한다.
+- `notes`, `videos`, `meditate`, `characters`는 공개 페이지에서 **반드시 `where('published', '==', true)`로 조회**해야 보안 규칙을 통과한다.
 - 앨범 ID 규칙: 정규 `a1`…`a9`, EP `ep1`. 정렬은 `order`(숫자) 우선, 없으면 `release` 내림차순.
 - `tracks[]`: `no, title, isrc, links{spotify, apple, youtube}, lyrics{ko,en}, audioUrl, audioPath, unlisted`.
   `unlisted: true` 곡은 공개 목록에 노출하지 않음. 음원 포맷: mp3·wav·opus·ogg·m4a·aac (20MB 이하).
@@ -203,7 +215,7 @@ python -m http.server 8000
   - 화면(`app.js`, `playlist.js`)은 저장된 순서대로 "주제목 (부제)"로 표시만 한다.
   - `functions/api/tracks.js`의 `splitTitle`은 **한글이 있는 쪽을 `titleKo`로** 판정하고,
     한쪽에만 한글이 있는 경우가 아니면 `titleKo`/`titleEn` 모두 원제목을 그대로 쓴다.
-- 상세 필드·설정 절차는 `FIREBASE-SETUP.md` 참고 (Phase1~3, 10-1 개인정보, 12 Journal, 13 Videos, 14 Meditate, 15 Cloudflare R2).
+- 상세 필드·설정 절차는 `FIREBASE-SETUP.md` 참고 (Phase1~3, 10-1 개인정보, 12 Journal, 13 Videos, 14 Meditate, 15 Cloudflare R2, 16 법당, 17 캐릭터).
 
 새 앨범·영상·노트 등록은 보통 **코드 수정 없이 admin 페이지에서** 처리한다. 코드 작업은 기능 추가·UI 변경 위주.
 
@@ -212,7 +224,9 @@ python -m http.server 8000
 - **작업 시작 전 `git pull`** — 다른 환경(클라우드 세션·PR)에서 `main`이 자주 갱신된다.
   기존 기능 작업은 `claude/…` 브랜치 → PR → `main` 병합 흐름으로 진행돼 왔다.
 - **캐시 버스팅**: JS/CSS를 수정하면 그 파일을 불러오는 쪽의 `?v=` 숫자를 올린다.
-  - `index.html` → `styles.css`, `app.js`, `playlist.js`, `community.js`
+  - `music/index.html` → `../styles.css`, `../app.js`, `../playlist.js`, `../community.js`, `../site.css`, `../site-nav.js`
+  - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`) → `site.css`, `site-nav.js`, `home.js`, `characters/page.js`
+  - `admin.html` → `admin-characters.js?v=`
   - `videos.html` → `videos.js` / `journal.html` → `journal.js`
   - 모듈 import에도 `?v=`가 붙은 곳이 있음: `youtube.js?v=`, `journal-format.js?v=` — 고치면 import하는 파일들도 갱신
   - `visualizer/`·`meditate/`는 위 각 항목 참고 (sw.js 포함), `mastering/`은 `index.html`과 `worker.js`의 `dsp.js?v=`
@@ -228,7 +242,8 @@ python -m http.server 8000
 - UI 문구는 **한국어 + 영어 병기**가 기본 (`<span class="en-sub">` 패턴 참고).
 - 두 테마(dark / nature)와 모바일 화면 모두에서 확인한다. 글자색은 두 테마에서 모두 읽히는 중간 밝기 권장.
 - Firestore 데이터 구조를 바꾸면 `albums.json` 폴백, `admin.js`, `functions/api/tracks.js`, `firestore.rules`, `FIREBASE-SETUP.md`도 함께 맞춘다.
-- 새 공개 페이지를 추가하면 상단 메뉴(`index.html` stickybar)와 `sitemap.xml`에 등록한다.
+- 새 공개 페이지를 추가하면 알맞은 허브 페이지(`healing/`·`studio/`·`story/` 또는 `/music/` stickybar)에 카드를 넣고 `sitemap.xml`에 등록한다.
+  새 영역 자체를 만들 때만 `site-nav.js`의 `NAV`에 추가한다.
 - 커밋 메시지는 한국어로 변경 내용을 간결하게 (기존 로그 스타일).
 
 ## 주의 사항

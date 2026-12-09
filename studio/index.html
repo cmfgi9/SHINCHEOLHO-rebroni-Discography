@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Creator Tools · 창작 도구 | Rebroni Music</title>
+  <meta name="description"
+    content="음악으로 쇼츠·롱폼 영상을 만들고 사운드를 다듬는 브라우저 도구. Visualizer, Lofi, Mastering.">
+  <script>
+    try { document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "dark"); }
+    catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
+  </script>
+  <link rel="stylesheet" href="../visualizer/fonts/fonts.css">
+  <link rel="stylesheet" href="../site.css?v=2">
+  <meta property="og:title" content="Creator Tools · 창작 도구 | Rebroni Music">
+  <meta property="og:image" content="https://music.rebroni.com/characters/marina.jpg">
+  <meta property="og:url" content="https://music.rebroni.com/studio/">
+</head>
+
+<body class="rb-page" data-page="studio">
+  <div id="rb-header"></div>
+
+  <main>
+    <section class="rb-hub-hero">
+      <div class="rb-wrap rb-hub-grid">
+        <div>
+          <p class="rb-eyebrow">03 · CREATOR TOOLS</p>
+          <h1 class="rb-serif">창작 도구</h1>
+          <p class="rb-hero-lead">음악 한 곡으로 쇼츠와 롱폼 영상을 만들고, 소리를 다듬는 작업실. 모든 처리는 내 브라우저 안에서만 이루어집니다.
+            <span class="rb-en">Make shorts and long-form videos from music and polish your sound — everything runs in your browser.</span></p>
+        </div>
+        <figure class="rb-hub-guide" style="margin:0">
+          <div class="rb-frame"><img src="../characters/marina-md.jpg" alt="마리나 (Marina)"></div>
+          <figcaption>안내 · <span class="rb-serif" style="color:var(--rb-text)">마리나</span> Marina</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="rb-section">
+      <div class="rb-wrap">
+        <div class="rb-cards">
+          <a class="rb-card" href="../visualizer/">
+            <span class="rb-card-no">SHORTS · 9:16</span>
+            <h3 class="rb-serif">비주얼라이저 <small>Visualizer</small></h3>
+            <p>음원과 배경 이미지·영상에 스펙트럼과 문구를 얹어 1080p~4K 쇼츠 MP4로 추출.</p>
+            <span class="rb-card-go">쇼츠 만들기 →</span>
+          </a>
+          <a class="rb-card" href="../lofi/">
+            <span class="rb-card-no">LONG-FORM · 16:9</span>
+            <h3 class="rb-serif">Lofi 비주얼라이저 <small>Lofi</small></h3>
+            <p>플레이리스트와 날씨·입자 효과로 1~3시간 유튜브용 영상을 렌더링하고 챕터까지 생성.</p>
+            <span class="rb-card-go">롱폼 만들기 →</span>
+          </a>
+          <a class="rb-card" href="../mastering/">
+            <span class="rb-card-no">SOUND</span>
+            <h3 class="rb-serif">마스터링 <small>Mastering</small></h3>
+            <p>라우드니스·트루피크 분석, 무드와 레퍼런스 기반 자동 마스터링, A/B 비교.</p>
+            <span class="rb-card-go">마스터링 →</span>
+          </a>
+          <div class="rb-card is-soon" aria-disabled="true">
+            <span class="rb-badge">작업 중 · Coming soon</span>
+            <h3 class="rb-serif">라이트 DAW <small>Light DAW</small></h3>
+            <p>AI 음원을 여러 트랙으로 자르고 붙이고 페이드까지 — 가벼운 멀티트랙 편집기.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="rb-footer"></div>
+  <script type="module" src="../site-nav.js?v=2"></script>
+</body>
+
+</html>

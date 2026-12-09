@@ -47,7 +47,7 @@ function render() {
   listEl.innerHTML = items.map(n => {
     const album = albums.find(a => a.id === n.albumId);
     const albumChip = album
-      ? `<a class="chip" href="./#${esc(album.id)}">♪ ${esc(album.title)}</a>`
+      ? `<a class="chip" href="music/#${esc(album.id)}">♪ ${esc(album.title)}</a>`
       : "";
     const tagChips = (n.tags || [])
       .map(t => `<button class="chip" type="button" data-tag="${esc(t)}">#${esc(t)}</button>`)
