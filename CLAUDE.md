@@ -35,6 +35,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/temple/` | **온라인 법당** — 여러 사람이 기본 캐릭터로 절 마당·대웅전·공양간을 거닐며 합장·절(108배)·범종·목탁·좌복·연등 달기, 불전 공양(공양미·초·향·꽃), 공양간 음식 받기·나눠 주기. 안내 스님·법사 스님·공양주 보살(NPC), 📿 수행 메뉴(예불 순서 따라 하기·1분 명상·오늘의 법구·발원 노트·오늘의 수행·소리 설정), 법당 나누기(방 20곳·주소 `?room=N`), 오늘의 흔적(다녀간 이웃·합계), 레브로니 앨범 배경 음악. 자유 채팅 없음(정해진 인사말만). 실시간 동기화는 Firebase **Realtime Database** + 익명 로그인. PWA | `temple/`, `database.rules.json` |
 | `/wisdom/` | **마음 처방전** — 《법구경》 카드: 오늘의 카드 뽑기(하루 한 장), 고민별 처방(8가지 마음 → 26품 매칭), AI 마음 문답, 마음 기록·감사 일기(기기 저장). 공유 링크 `#card=품-게송` | `wisdom/`, `functions/api/counsel.js` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
+| `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
 | `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버, 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js` |
 | `/api/tracks` | `audioUrl` 있는 곡 목록 JSON (CORS `*`, 외부 게임 등에서 사용) | `functions/api/tracks.js` |
 | `/api/media` | R2 음원 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
@@ -173,7 +174,23 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 스타일은 `../visualizer/viz.css`를 공유하고 `master.css`로 덧붙임.
 - **Mastering → Visualizer 전달**: IndexedDB `rebroni-handoff` DB에 음원을 넣고 `../visualizer/?from=mastering`으로 이동.
   한쪽의 저장 형식을 바꾸면 다른 쪽(`viz.js`의 handoff 읽기)도 함께 맞춘다.
+- **Light DAW → Mastering 전달**: 같은 DB·같은 형식(`{ name, blob }`, 키 `pending`)으로 넣고 `../mastering/?from=daw`로 이동 → `master.js` 끝에서 읽어 `loadSource()`.
 - 설정은 localStorage `rebroni-mastering-settings` (무드·실링·비트·모니터만 저장).
+
+### Light DAW (`daw/`) — 관리자용
+- ES 모듈: `engine.js`(AudioContext·재생·`buildGraph`·파형 피크), `project.js`(데이터 모델·`History` 되돌리기·IndexedDB 저장),
+  `timeline.js`(눈금자·레인 캔버스, 클립 선택·이동·트림·페이드 핸들·자석), `export.js`(OfflineAudioContext 병합·WAV·MP3·Mastering 넘기기),
+  `daw.js`(트랙 헤더·툴바·클립 속성·음원 목록·단축키). MP3는 `mp3-worker.js` + `vendor/lamejs.iife.js`(LGPL-3.0, 수정 금지, `vendor/README.md`).
+- **비파괴 편집**: 원본 `AudioBuffer`는 그대로, 클립은 `{ start, offset, dur, gain(dB), fadeIn, fadeOut }`만 바꾼다.
+  실시간 재생과 내보내기가 **같은 `buildGraph()`**를 쓴다 — 미리 듣기 = 결과. 페이드·클립 음량 식은 `clipEnvelope()` 하나(타임라인 파형 그림도 이 식).
+- 되돌리기는 프로젝트 JSON 스냅샷(`edit(fn)` 한 번 = 한 단계, 슬라이더·드래그는 `beginLive`/`endLive`로 한 단계). 원본 음원은 스냅샷에 넣지 않는다.
+- 저장: IndexedDB `rebroni-daw`(`sources` = 원본 Blob, `meta.project` = 프로젝트 JSON) — 이 기기에만, 서버 전송 없음. 새로고침·Mastering 다녀오기 후 이어 하기.
+- 트랙 높이는 `timeline.js`의 `TRACK_H`(88)와 `daw.css`의 `.th` 높이를 함께 맞춘다.
+- 사이트 앨범 음원 불러오기는 펼칠 때만 `loadAlbums()`(`../data-service.js`) → `audioUrl` fetch.
+- 아직 로그인 확인 없음(브라우저 안에서만 처리하므로). **AI 기능(Pages Functions)을 붙일 때는 서버에서 `/api/media`와 같은 방식(Firebase ID 토큰 → `admins/{uid}`)으로 관리자 확인**을 하고, 화면에도 로그인 단계를 넣는다.
+- `localhost`에서만 `window.__daw`로 자동 시험 가능.
+- 캐시 버스팅: `index.html`의 `daw.css?v=`·`daw.js?v=`, 모듈 import의 `engine.js?v=`·`project.js?v=`·`timeline.js?v=`·`export.js?v=`
+  (**같은 모듈은 모든 import에서 같은 숫자** — 다르면 두 번 실행된다), `export.js`의 `mp3-worker.js?v=`, worker의 `vendor/lamejs.iife.js?v=`.
 
 ## 로컬 실행
 
@@ -229,7 +246,7 @@ python -m http.server 8000
   - `admin.html` → `admin-characters.js?v=`
   - `videos.html` → `videos.js` / `journal.html` → `journal.js`
   - 모듈 import에도 `?v=`가 붙은 곳이 있음: `youtube.js?v=`, `journal-format.js?v=` — 고치면 import하는 파일들도 갱신
-  - `visualizer/`·`meditate/`는 위 각 항목 참고 (sw.js 포함), `mastering/`은 `index.html`과 `worker.js`의 `dsp.js?v=`
+  - `visualizer/`·`meditate/`는 위 각 항목 참고 (sw.js 포함), `mastering/`은 `index.html`과 `worker.js`의 `dsp.js?v=`, `daw/`는 위 Light DAW 항목 참고
   - 주의: `data-service.js`, `firebase-config.js`는 `?v=` 없이 import됨
 - **Firebase SDK 버전**은 Firebase를 쓰는 모든 파일(`data-service.js`, `community.js`, `admin.js`, `videos.js`, `journal.js`, `meditate/meditate.js`, `temple/net.js`)에서 같은 값(`10.12.2`)을 유지한다.
 - **보안 규칙 변경은 git push만으로 반영되지 않는다.** `firestore.rules` / `storage.rules` / `database.rules.json`을 고치면

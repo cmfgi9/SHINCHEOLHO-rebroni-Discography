@@ -782,4 +782,17 @@
 
   syncUI();
   renderAll();
+
+  // ---------- Light DAW에서 넘어온 음원 (IndexedDB "rebroni-handoff" 경유, 서버 업로드 없음) ----------
+  if (/[?&]from=daw\b/.test(location.search)) {
+    history.replaceState(null, "", location.pathname);
+    idb().then((db) => new Promise((res, rej) => {
+      const tx = db.transaction("files", "readwrite"), store = tx.objectStore("files");
+      const get = store.get("pending");
+      get.onsuccess = () => { store.delete("pending"); res(get.result || null); };
+      get.onerror = () => rej(get.error);
+    })).then((item) => {
+      if (item && item.blob) loadSource(new File([item.blob], item.name, { type: "audio/wav" }));
+    }).catch(() => { /* 넘겨받은 음원 없음 */ });
+  }
 })();

@@ -1,0 +1,164 @@
+/* Light DAW 전용 스타일 — 공통 컴포넌트(버튼·seg·field·topbar)는 ../visualizer/viz.css 를 함께 씁니다 */
+:root { --head-w: 216px; --ok: #6dffb0; --warn: #ffcf6d; --bad: #ff6d6d; }
+
+body { min-height: 100vh; display: flex; flex-direction: column; }
+.en-sub { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+
+/* ---------- 툴바 ---------- */
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+  padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.toolbar .group { display: flex; align-items: center; gap: 4px; }
+.toolbar .group.right { margin-left: auto; }
+.tb {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 34px; padding: 0 10px;
+  border-radius: 9px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+  font-size: 13px; cursor: pointer; user-select: none;
+}
+.tb:hover:not(:disabled) { border-color: rgba(255, 255, 255, .3); }
+.tb:disabled { opacity: .35; cursor: default; }
+.tb.play { min-width: 44px; font-size: 15px; }
+.tb.play.on { color: #000; background: var(--accent); border-color: var(--accent); }
+.tb.toggle.on { color: var(--accent); border-color: rgba(0, 229, 255, .5); }
+.tb.primary { border: 0; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #000; font-weight: 600; }
+.clock { margin-left: 8px; font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; }
+
+/* ---------- 타임라인 ---------- */
+.tl { border-bottom: 1px solid var(--line); background: #0e0e17; user-select: none; }
+.tl-row { display: grid; grid-template-columns: var(--head-w) minmax(0, 1fr); }
+.tl-corner {
+  display: flex; align-items: center; padding: 0 12px; border-right: 1px solid var(--line);
+  background: var(--panel); min-width: 0; white-space: nowrap; overflow: hidden;
+}
+.tl-top { border-bottom: 1px solid var(--line); }
+.ruler-wrap { position: relative; height: 28px; overflow: hidden; background: var(--panel); }
+.ruler-wrap canvas { display: block; cursor: text; touch-action: none; }
+.tl-body { max-height: min(56vh, 620px); min-height: 180px; overflow-y: auto; overflow-x: hidden; }
+.tl-heads { border-right: 1px solid var(--line); background: var(--panel); }
+.lanes-wrap { position: relative; overflow: hidden; min-height: 180px; }
+.lanes-wrap canvas { display: block; touch-action: none; }
+.lanes-wrap.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.tl-bottom { border-top: 1px solid var(--line); }
+.tl-bottom .tl-corner { font-size: 11px; }
+#hscroll { width: 100%; margin: 6px 0; }
+
+.ph { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: #fff; pointer-events: none; will-change: transform; box-shadow: 0 0 6px rgba(255,255,255,.5); }
+.ph-ruler { background: var(--accent); }
+.ph-ruler::after {
+  content: ""; position: absolute; bottom: 0; left: -5px;
+  border: 6px solid transparent; border-bottom: 8px solid var(--accent); border-top: 0;
+}
+
+.empty {
+  position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center;
+  color: var(--muted); font-size: 13px; pointer-events: none;
+}
+.empty b { color: var(--text); font-size: 15px; font-weight: 500; }
+.empty[hidden] { display: none; }
+
+/* 트랙 헤더 — 높이는 timeline.js TRACK_H(88px)와 같아야 한다 */
+.th {
+  height: 88px; padding: 7px 10px 6px 12px; display: grid; gap: 4px; align-content: start;
+  border-bottom: 1px solid rgba(255, 255, 255, .08); border-left: 3px solid var(--c, var(--accent));
+  font-size: 12px; cursor: pointer;
+}
+.th.sel { background: rgba(255, 255, 255, .06); }
+.th .top { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.th .name {
+  flex: 1; min-width: 0; padding: 3px 6px; border-radius: 6px; border: 1px solid transparent;
+  background: transparent; color: var(--text); font-size: 13px; font-weight: 600;
+}
+.th .name:hover, .th .name:focus { border-color: var(--line); background: var(--panel-2); outline: none; }
+.th .ms {
+  width: 24px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2);
+  color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer; padding: 0;
+}
+.th .ms.mute.on { background: #ff6d6d; border-color: #ff6d6d; color: #000; }
+.th .ms.solo.on { background: #ffcf6d; border-color: #ffcf6d; color: #000; }
+.th .x { width: 22px; height: 22px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0; }
+.th .x:hover { color: var(--bad); }
+.th .knob { display: grid; grid-template-columns: 26px minmax(0, 1fr) 46px; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.th .knob input { width: 100%; margin: 0; height: 16px; }
+.th .knob output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* ---------- 아래 패널 ---------- */
+.dock {
+  display: grid; gap: 14px; padding: 14px 16px; width: 100%; max-width: 1400px; margin: 0 auto;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start;
+}
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px; display: grid; gap: 10px; min-width: 0;
+}
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+#ins-body { display: grid; gap: 10px; }
+/* 라벨 글자와 값(output)을 한 줄에, 슬라이더·입력칸은 아래 줄 전체 */
+.card .field:not(.inline) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 6px; }
+.card .field:not(.inline) > input, .card .field:not(.inline) > select { grid-column: 1 / -1; }
+.card .field output { float: none; font-variant-numeric: tabular-nums; }
+#ins-body[hidden] { display: none; }
+.select {
+  width: 100%; padding: 8px 10px; border-radius: 10px; font: inherit; font-size: 13px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+}
+.field.inline .select { flex: 1; }
+.btn.danger { color: var(--bad); border-color: rgba(255, 109, 109, .4); }
+
+.src-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 260px; overflow-y: auto; overflow-x: hidden; }
+.src-list li {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); font-size: 13px;
+}
+.src-list .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-list .meta { font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.src-list button { flex: none; }
+.site-src summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.site-src[open] summary { margin-bottom: 8px; }
+.site-src .row { flex-wrap: nowrap; }
+.site-src .row .select { flex: 1; }
+.card .btn { white-space: nowrap; }
+
+.meter-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.meter-row .field.inline { min-width: 0; white-space: nowrap; }
+.meter-row input[type=range] { min-width: 0; width: 100%; }
+.field[hidden] { display: none; }
+.card .row .field.inline { min-width: 0; white-space: nowrap; }
+.card .select { min-width: 0; }
+.meter-row output { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+.meters { display: grid; gap: 3px; width: 72px; flex: none; }
+.meters i {
+  display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); position: relative; overflow: hidden;
+}
+.meters i::after {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w, 0%);
+  background: linear-gradient(90deg, var(--ok) 0 70%, var(--warn) 70% 90%, var(--bad) 90%);
+  background-size: 72px 100%;
+}
+.clip-led { font-size: 10px; font-weight: 700; padding: 3px 6px; border-radius: 5px; color: var(--muted); border: 1px solid var(--line); cursor: pointer; }
+.clip-led.on { background: var(--bad); color: #000; border-color: var(--bad); }
+
+.progress { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .15s; }
+.progress[hidden] { display: none; }
+#exp-msg.ok { color: var(--ok); }
+#exp-msg.warn { color: var(--warn); }
+.card a { color: var(--muted); }
+
+.keys { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 18px; max-width: 1400px; margin: 0 auto; width: 100%; }
+
+.busy { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, .45); }
+.busy[hidden] { display: none; }
+.busy-box { display: grid; gap: 10px; width: min(360px, 86vw); padding: 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--accent); font-size: 13px; }
+
+/* 좁은 화면: 트랙 헤더를 줄인다 (관리자 도구라 PC 우선, 휴대폰은 보기·간단 편집용) */
+@media (max-width: 720px) {
+  :root { --head-w: 132px; }
+  .th .knob { grid-template-columns: 22px minmax(0, 1fr); }
+  .th .knob output { display: none; }
+  .th .top { flex-wrap: wrap; row-gap: 3px; }
+  .th .name { flex-basis: 100%; padding: 1px 4px; font-size: 12px; }
+  .th .knob:last-child { display: none; } /* 팬은 PC에서 */
+  .tl-bottom .tl-corner { font-size: 0; }
+  .toolbar .group.right { margin-left: 0; }
+  .clock { margin-left: 4px; font-size: 13px; }
+}
