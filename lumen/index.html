@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lumen Score · 빛의 악보 | Rebroni Music</title>
+  <meta name="description" content="음원을 넣으면 멜로디·강약·박자·구성·가사를 읽어 빛의 악보로 보여 주는 브라우저 도구. 배경 이미지의 색을 따라가고, 소수의 나선으로 음악이 우주와 만나는 순간을 그립니다." />
+  <meta property="og:title" content="Lumen Score · 빛의 악보 | Rebroni Music" />
+  <meta property="og:description" content="음악이 우주와 만나는 곳 — 멜로디·화성·박·가사를 빛으로 보는 비주얼라이저" />
+  <meta property="og:url" content="https://music.rebroni.com/lumen/" />
+  <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
+  <link rel="stylesheet" href="lumen.css?v=1" />
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <section id="intro">
+    <a class="back" href="../studio/">← 창작 도구 <span class="en">Creator Tools</span></a>
+    <h1>Lumen Score <span>빛의 악보</span></h1>
+    <p class="lead">
+      음원을 넣으면 멜로디·강약·박자·구성·가사를 읽어 음악을 빛의 악보로 보여 줍니다.
+      <span class="en">Load a song and watch its melody, dynamics, beats, form and words as light.</span>
+    </p>
+    <div class="slots">
+      <label class="slot" id="slotAudio">
+        <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.opus,.flac" hidden />
+        <b>음원</b><span class="en">Audio · 필수</span>
+        <em data-name>끌어다 놓거나 눌러서 고르기</em>
+      </label>
+      <label class="slot" id="slotImage">
+        <input type="file" accept="image/*" hidden />
+        <b>배경 이미지</b><span class="en">Background · 선택</span>
+        <em data-name>이미지 색에 맞춰 빛의 색이 바뀝니다</em>
+      </label>
+      <label class="slot" id="slotLyrics">
+        <input type="file" accept=".lrc,.txt,text/plain" hidden />
+        <b>가사</b><span class="en">Lyrics · LRC / TXT · 선택</span>
+        <em data-name>나중에 붙여 넣어도 됩니다</em>
+      </label>
+    </div>
+    <div class="palette" id="palette" hidden></div>
+    <div class="progress" id="progress" hidden>
+      <div class="bar"><i></i></div>
+      <span class="label"></span>
+    </div>
+    <p class="note">파일은 이 브라우저 안에서만 분석하고 어디에도 올리지 않습니다.
+      <span class="en">Files never leave your browser.</span></p>
+  </section>
+
+  <div id="hud" hidden>
+    <div class="top">
+      <div class="title"><b id="songName"></b><span id="songInfo"></span></div>
+      <div class="swatches" id="hudPalette" title="배경에서 뽑은 색 · Palette"></div>
+    </div>
+    <div class="bottom">
+      <button id="btnPlay" class="play" aria-label="재생 · Play">
+        <svg viewBox="0 0 24 24" class="i-play"><path d="M8 5v14l11-7z" /></svg>
+        <svg viewBox="0 0 24 24" class="i-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+      </button>
+      <span class="time" id="tNow">0:00</span>
+      <canvas id="timeline" title="구간 · 강약 · 가사 줄 — 눌러서 이동"></canvas>
+      <span class="time" id="tDur">0:00</span>
+      <div class="tools">
+        <button data-act="lyrics">가사<span class="en">Lyrics</span></button>
+        <button data-act="image">배경<span class="en">Image</span></button>
+        <button data-act="layers">표현<span class="en">Layers</span></button>
+        <button data-act="record">녹화<span class="en">Record</span></button>
+        <button data-act="full">전체 화면<span class="en">Full</span></button>
+        <button data-act="new">새 곡<span class="en">New</span></button>
+      </div>
+    </div>
+    <div class="pop" id="layersPop" hidden>
+      <label><input type="checkbox" data-layer="cosmos" checked /> 소수 우주 <span class="en">Prime Cosmos</span></label>
+      <label><input type="checkbox" data-layer="melody" checked /> 멜로디 <span class="en">Melody</span></label>
+      <label><input type="checkbox" data-layer="harmony" checked /> 화성 별자리 <span class="en">Harmony</span></label>
+      <label><input type="checkbox" data-layer="rhythm" checked /> 박·타격 <span class="en">Rhythm</span></label>
+      <label><input type="checkbox" data-layer="lyrics" checked /> 가사 <span class="en">Lyrics</span></label>
+      <label><input type="checkbox" data-layer="particles" checked /> 빛 가루 <span class="en">Particles</span></label>
+      <label><input type="checkbox" data-layer="blur" /> 배경 흐리게 <span class="en">Soft background</span></label>
+    </div>
+  </div>
+
+  <dialog id="lyricsDlg">
+    <form method="dialog">
+      <h2>가사 <span class="en">Lyrics</span></h2>
+      <p class="hint">
+        LRC(<code>[01:23.45]가사</code>)는 시각 그대로, 글만 있으면 노래 구절에 자동으로 맞춥니다.
+        더 정확히 하려면 <b>탭으로 맞추기</b> — 노래를 들으며 줄이 시작될 때마다 Space를 누르세요.
+        <span class="en">Paste LRC or plain lines. Plain lines are placed on detected vocal phrases; use Tap-sync for precision.</span>
+      </p>
+      <textarea id="lyricsText" spellcheck="false" placeholder="한 줄에 한 소절씩 · one line per phrase"></textarea>
+      <p class="status" id="lyricsStatus"></p>
+      <div class="row">
+        <button type="button" data-l="file">파일 불러오기</button>
+        <button type="button" data-l="apply" class="primary">적용</button>
+        <button type="button" data-l="tap">탭으로 맞추기</button>
+        <button type="button" data-l="save">LRC 저장</button>
+        <button type="button" data-l="clear">지우기</button>
+        <button value="close">닫기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="tapBar" hidden>
+    <div class="tap-now"><span>다음 줄 · Next</span><b id="tapLine"></b></div>
+    <p>줄이 시작될 때 <kbd>Space</kbd> 또는 화면 누르기 · <kbd>Backspace</kbd> 한 줄 되돌리기 · <kbd>Esc</kbd> 취소</p>
+  </div>
+
+  <div id="recBadge" hidden><i></i> REC <span id="recTime">0:00</span> <button id="recStop">멈춤 · Stop</button></div>
+  <div id="dropHint" hidden>여기에 놓기 · Drop files</div>
+
+  <script src="analysis.js?v=1"></script>
+  <script src="palette.js?v=1"></script>
+  <script src="lyrics.js?v=1"></script>
+  <script src="cosmos.js?v=1"></script>
+  <script src="render.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
