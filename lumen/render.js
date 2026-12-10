@@ -1,0 +1,777 @@
+/* Lumen Score — 그리기
+ * 미리 분석한 곡 데이터를 시간 t에 맞춰 그린다. 막대 EQ 대신 '음악 그 자체'를 그린다:
+ *  - 멜로디: 앞으로 올 음표가 희미하게 보이고(악보처럼), 지금 부르는 음은 빛나는 구슬, 지나간 노래는 떠오르는 빛의 리본
+ *  - 화성: 5도권 별자리 — 지금 울리는 음들이 이어져 화음의 모양이 된다
+ *  - 리듬: 박마다 퍼지는 고리, 킥은 지평선의 물결, 스네어는 불꽃, 하이햇은 반짝임
+ *  - 강약: 배경 밝기·확대, 빛의 크기, 입자 수, 가사의 광채
+ *  - 구성: 구간이 바뀌면 빛이 한 번 쓸고 지나가고, 절정 구간에는 빛줄기
+ *  - 가사: 부르는 글자가 피어났다가, 줄이 끝나면 빛 가루로 흩어진다
+ */
+(function () {
+  'use strict';
+  const MV = (window.MV = window.MV || {});
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(a, 0, 1).toFixed(3)})`;
+  const toWhite = (c, t) => [c[0] + (255 - c[0]) * t, c[1] + (255 - c[1]) * t, c[2] + (255 - c[2]) * t];
+  function lb(arr, t, key) {
+    let lo = 0, hi = arr.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if ((key ? arr[m][key] : arr[m]) < t) lo = m + 1;
+      else hi = m;
+    }
+    return lo;
+  }
+  const WORD = (l) => (l < 0.34 ? '고요 · Calm' : l < 0.67 ? '흐름 · Flow' : '고조 · Rise');
+  const FONT_KR = '"Gowun Batang","Noto Serif KR","Nanum Myeongjo","Batang",serif';
+  const FONT_EN = '"Cormorant Garamond","Georgia",serif';
+
+  class Visualizer {
+    constructor(canvas) {
+      this.cv = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.layers = { cosmos: true, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false };
+      this.cosmos = new MV.PrimeCosmos();
+      this.P = MV.defaultPalette();
+      this.sprites = new Map();
+      this.A = null;
+      this.lyrics = [];
+      this.bg = null;
+      this.bgBlur = null;
+      this.fixed = null;
+      this.clock = 0;
+      this.chroma = new Float32Array(12);
+      this.rot = 0;
+      this.dynS = 0.15;
+      this.parts = [];
+      this.reset();
+      this.resize();
+      addEventListener('resize', () => this.resize());
+    }
+
+    reset() {
+      this.parts.length = 0;
+      this.rings = [];
+      this.bumps = [];
+      this.twinkles = [];
+      this.ptr = null;
+      this.lastT = -1;
+      this.prevT = -1;
+      this.flash = 0;
+      this.beatPulse = 0;
+      this.rayI = 0;
+      this.sweep = null;
+      this.secIdx = -1;
+      this.dissolved = new Set();
+      this.orb = { y: 0, a: 0, init: false };
+    }
+
+    resize() {
+      const dpr = Math.min(devicePixelRatio || 1, 1.5);
+      if (this.fixed) {
+        this.W = this.fixed.w; this.H = this.fixed.h;
+        this.cv.width = this.W; this.cv.height = this.H;
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      } else {
+        this.W = innerWidth; this.H = innerHeight;
+        this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      for (const l of this.lyrics) l._fs = 0;
+    }
+    setFixedSize(s) { this.fixed = s; this.resize(); }
+
+    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); }
+    setPalette(P) { this.P = P; this.sprites.clear(); }
+    setLyrics(lines) { this.lyrics = lines || []; this.dissolved = new Set(); }
+    setBackground(img) {
+      this.bg = img;
+      this.bgBlur = null;
+      if (!img) return;
+      const w = 480, h = Math.round((480 * img.height) / img.width);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      g.filter = 'blur(7px)';
+      g.drawImage(img, -10, -10, w + 20, h + 20);
+      this.bgBlur = c;
+    }
+
+    _sprite(c, kind) {
+      const key = (kind || 'glow') + c.map((v) => v | 0).join(',');
+      let s = this.sprites.get(key);
+      if (s) return s;
+      const N = 64;
+      s = document.createElement('canvas');
+      s.width = s.height = N;
+      const g = s.getContext('2d');
+      const gr = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
+      gr.addColorStop(0, rgba(toWhite(c, 0.65), 1));
+      gr.addColorStop(0.14, rgba(c, 0.85));
+      gr.addColorStop(0.42, rgba(c, 0.22));
+      gr.addColorStop(1, rgba(c, 0));
+      g.fillStyle = gr;
+      g.fillRect(0, 0, N, N);
+      if (kind === 'star') {
+        g.globalCompositeOperation = 'lighter';
+        for (const [w, h] of [[N, 2], [2, N]]) {
+          const lg = w > h ? g.createLinearGradient(0, 0, N, 0) : g.createLinearGradient(0, 0, 0, N);
+          lg.addColorStop(0, rgba(c, 0));
+          lg.addColorStop(0.5, rgba(toWhite(c, 0.5), 0.9));
+          lg.addColorStop(1, rgba(c, 0));
+          g.fillStyle = lg;
+          g.fillRect((N - w) / 2, (N - h) / 2, w, h);
+        }
+      }
+      this.sprites.set(key, s);
+      return s;
+    }
+
+    _spawn(x, y, n, o) {
+      const cols = o.cols || [this.P.primary];
+      for (let i = 0; i < n && this.parts.length < 1500; i++) {
+        const a = o.angle != null ? o.angle + (Math.random() - 0.5) * (o.spread || TAU) : Math.random() * TAU;
+        const sp = lerp(o.vmin || 20, o.vmax || 120, Math.random());
+        this.parts.push({
+          x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0,
+          life: lerp(o.lmin || 0.8, o.lmax || 1.8, Math.random()),
+          size: lerp(o.smin || 6, o.smax || 16, Math.random()),
+          col: cols[(Math.random() * cols.length) | 0],
+          kind: o.kind || 'dot', seed: Math.random() * 10, a: o.alpha || 0.8,
+        });
+      }
+    }
+
+    /* ---- 시간축 샘플 ---- */
+    _sample(t) {
+      const A = this.A;
+      const io = clamp(Math.round((t - A.offO) * A.fpsO), 0, A.dyn.length - 1);
+      const ip = clamp(Math.round((t - A.offP) * A.fpsP), 0, A.pitch.length - 1);
+      return { io, ip, dyn: A.dyn[io], energy: A.energy[io], pitch: A.pitch[ip], conf: A.conf[ip] };
+    }
+    _section(t) {
+      const S = this.A.sections;
+      for (let i = 0; i < S.length; i++) if (t >= S[i].t0 && t < S[i].t1) return i;
+      return S.length - 1;
+    }
+
+    /* ---- 이벤트 (박·타격·음표·구간) ---- */
+    _resync(t) {
+      const A = this.A;
+      this.ptr = {
+        beat: lb(A.beats, t), kick: lb(A.kick, t, 't'), snare: lb(A.snare, t, 't'),
+        hat: lb(A.hat, t, 't'), note: lb(A.notes, t, 't0'),
+      };
+      this.secIdx = this._section(t);
+      this.dissolved = new Set();
+      for (let k = 0; k < this.lyrics.length; k++) {
+        const L = this.lyrics[k];
+        if (t > this._dissolveAt(k)) this.dissolved.add(k);
+      }
+      this.rings.length = 0;
+      this.bumps.length = 0;
+      this.cosmos.stage = -1; // 이동하면 지금 단계 설명을 다시 보여 준다
+    }
+
+    _events(t, geo) {
+      const A = this.A;
+      if (!this.ptr || this.lastT < 0 || t < this.lastT - 0.05 || t - this.lastT > 0.6) {
+        this._resync(t);
+        return;
+      }
+      if (t <= this.lastT) return;
+      const p = this.ptr, P = this.P, lv = geo.secLevel;
+      while (p.beat < A.beats.length && A.beats[p.beat] <= t) {
+        const strong = A.downbeat[p.beat];
+        if (this.layers.rhythm) this.rings.push({ born: t, strong });
+        this.beatPulse = strong ? 1 : 0.55;
+        this.cosmos.onBeat(strong);
+        if (strong && lv > 0.55) this.flash = Math.max(this.flash, 0.35 + 0.5 * lv);
+        p.beat++;
+      }
+      while (p.kick < A.kick.length && A.kick[p.kick].t <= t) {
+        const e = A.kick[p.kick++];
+        if (this.layers.rhythm) this.bumps.push({ x: this.W * (0.5 + (Math.random() - 0.5) * 0.5), born: t, amp: (8 + 26 * e.s) * (0.6 + 0.6 * this.dynS) });
+      }
+      while (p.snare < A.snare.length && A.snare[p.snare].t <= t) {
+        const e = A.snare[p.snare++];
+        if (this.layers.rhythm && this.layers.particles) {
+          const a = Math.random() * TAU;
+          const x = geo.cx + Math.cos(a) * geo.R, y = geo.cy + Math.sin(a) * geo.R;
+          this._spawn(x, y, Math.round(6 + 12 * e.s * (0.5 + lv)), {
+            angle: a, spread: 1.1, vmin: 160, vmax: 420, lmin: 0.25, lmax: 0.6, kind: 'spark', cols: [P.highlight, P.accent], alpha: 0.75,
+          });
+        }
+      }
+      while (p.hat < A.hat.length && A.hat[p.hat].t <= t) {
+        const e = A.hat[p.hat++];
+        if (this.layers.rhythm && this.twinkles.length < 60) {
+          this.twinkles.push({ x: Math.random() * this.W, y: this.H * (0.06 + Math.random() * 0.6), born: t, s: e.s });
+        }
+      }
+      while (p.note < A.notes.length && A.notes[p.note].t0 <= t) {
+        const n = A.notes[p.note++];
+        if (this.layers.melody && this.layers.particles) {
+          const col = P.pitchColors[((Math.round(n.midi) % 12) + 12) % 12];
+          this._spawn(geo.playX, geo.Y(n.midi), Math.round(5 + 16 * n.vel * (0.6 + 0.6 * lv)), {
+            vmin: 30, vmax: 140 + 120 * n.vel, lmin: 0.9, lmax: 2.2, smin: 5, smax: 15, cols: [col, P.highlight],
+          });
+        }
+      }
+      const si = this._section(t);
+      if (si !== this.secIdx) {
+        this.secIdx = si;
+        const s = A.sections[si];
+        this.sweep = { born: t, label: s.label, level: s.level, climax: !!s.climax };
+      }
+    }
+
+    /* ---- 한 프레임 ---- */
+    frame(t, dt) {
+      const ctx = this.ctx, W = this.W, H = this.H, P = this.P, A = this.A;
+      dt = clamp(dt, 0, 0.1);
+      this.clock += dt;
+      let s = { dyn: 0.12, energy: 0.15, pitch: NaN, conf: 0, io: 0, ip: 0 };
+      let secLevel = 0.3, climax = false;
+      if (A) {
+        s = this._sample(t);
+        const sec = A.sections[this._section(t)];
+        if (sec) { secLevel = sec.level; climax = !!sec.climax; }
+      }
+      this.dynS += (s.dyn - this.dynS) * Math.min(1, dt * 12);
+      const dyn = this.dynS;
+
+      const lo = A ? A.pitchRange[0] : 55, hi = A ? A.pitchRange[1] : 79;
+      const geo = {
+        W, H, secLevel,
+        cx: W * 0.5, cy: H * 0.42, R: Math.min(W, H) * (0.27 + 0.025 * s.energy),
+        playX: W * 0.4, pps: W / 9.5, u: clamp(Math.min(W, H) / 800, 0.6, 1.6),
+        Y: (m) => H * 0.64 - ((m - lo) / (hi - lo)) * H * 0.46,
+      };
+      if (A) this._events(t, geo);
+
+      // 1. 배경
+      this.beatPulse *= Math.pow(0.02, dt);
+      this.flash *= Math.pow(0.015, dt);
+      this._drawBg(dyn);
+
+      // 밝은 배경: 빛 아래에 옅은 그늘을 깔아야 빛이 보인다
+      if (A && this.layers.melody) this._shadeMelody(t, geo);
+
+      // 2. 빛 (더하기 합성)
+      ctx.globalCompositeOperation = 'lighter';
+      const rayTarget = A && (climax || secLevel > 0.78) ? 1 : 0;
+      this.rayI += (rayTarget - this.rayI) * Math.min(1, dt * 0.8);
+      if (A && this.layers.cosmos) this.cosmos.draw(this, t, dt, geo, s, dyn);
+      if (this.rayI > 0.01) this._drawRays(geo, dyn);
+      if (A && this.layers.harmony) this._drawHarmony(geo, s, dt, dyn);
+      if (A && this.layers.rhythm) this._drawRings(t, geo, dyn);
+      if (A && this.layers.melody) this._drawMelody(t, geo, s, dt, dyn);
+      if (A && this.layers.rhythm) { this._drawHorizon(t, dyn); this._drawTwinkles(t); }
+      this._ambient(dt, dyn, A);
+      this._updateParts(dt);
+      if (this.layers.particles) this._drawParts();
+      if (this.flash > 0.01) { ctx.fillStyle = rgba(P.primary, 0.07 * this.flash); ctx.fillRect(0, 0, W, H); }
+      if (this.sweep) this._drawSweep(t);
+
+      // 3. 글자 (보통 합성)
+      ctx.globalCompositeOperation = 'source-over';
+      if (this.layers.lyrics) this._drawLyrics(t, dyn);
+      if (this.sweep) this._drawSectionLabel(t);
+      if (A && this.layers.cosmos) this.cosmos.drawCaption(this, t);
+
+      this.prevT = t;
+      this.lastT = t;
+    }
+
+    _drawBg(dyn) {
+      const ctx = this.ctx, W = this.W, H = this.H, P = this.P;
+      const img = this.layers.blur && this.bgBlur ? this.bgBlur : this.bg;
+      if (img) {
+        const zoom = 1.05 + 0.03 * dyn + 0.012 * this.beatPulse;
+        const sc = Math.max(W / img.width, H / img.height) * zoom;
+        const dw = img.width * sc, dh = img.height * sc;
+        const ox = (W - dw) / 2 + Math.sin(this.clock * 0.05) * W * 0.012;
+        const oy = (H - dh) / 2 + Math.cos(this.clock * 0.04) * H * 0.01;
+        ctx.drawImage(img, ox, oy, dw, dh);
+        ctx.fillStyle = rgba(P.shadow, P.overlay + 0.08 - 0.14 * dyn);
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        const g = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.85);
+        g.addColorStop(0, rgba(MV.color.mixRGB(P.shadow, P.primary, 0.16 + 0.1 * dyn), 1));
+        g.addColorStop(1, rgba(P.shadow, 1));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+      // 비네팅: 조용할수록 가장자리가 어둡고(가까이), 클수록 열린다
+      const v = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.25, W / 2, H * 0.45, Math.max(W, H) * 0.75);
+      v.addColorStop(0, rgba(P.shadow, 0));
+      v.addColorStop(1, rgba(P.shadow, 0.75 - 0.4 * dyn));
+      ctx.fillStyle = v;
+      ctx.fillRect(0, 0, W, H);
+      // 가사 읽기 좋게 아래쪽 띠
+      const b = ctx.createLinearGradient(0, H * 0.62, 0, H);
+      b.addColorStop(0, rgba(P.shadow, 0));
+      b.addColorStop(1, rgba(P.shadow, 0.5 + 0.3 * P.mood.lum));
+      ctx.fillStyle = b;
+      ctx.fillRect(0, H * 0.62, W, H * 0.38);
+    }
+
+    _drawRays(geo, dyn) {
+      const ctx = this.ctx, P = this.P, L = Math.max(this.W, this.H) * 1.1;
+      const n = 12, a0 = this.clock * 0.04;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (i / n) * TAU, w = 0.05 + 0.03 * Math.sin(i * 2.3 + this.clock * 0.3);
+        const g = ctx.createRadialGradient(geo.cx, geo.cy, 0, geo.cx, geo.cy, L);
+        const al = 0.07 * this.rayI * (0.5 + 0.7 * dyn);
+        g.addColorStop(0, rgba(P.highlight, al));
+        g.addColorStop(1, rgba(P.primary, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(geo.cx, geo.cy);
+        ctx.lineTo(geo.cx + Math.cos(a - w) * L, geo.cy + Math.sin(a - w) * L);
+        ctx.lineTo(geo.cx + Math.cos(a + w) * L, geo.cy + Math.sin(a + w) * L);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    _drawHarmony(geo, s, dt, dyn) {
+      const ctx = this.ctx, A = this.A, P = this.P;
+      const k = Math.min(1, dt * 7);
+      for (let p = 0; p < 12; p++) {
+        let v = 0;
+        for (let d = -3; d <= 3; d++) {
+          const i = clamp(s.ip + d, 0, A.pitch.length - 1);
+          v += A.chroma[i * 12 + p];
+        }
+        v /= 7;
+        this.chroma[p] += (v - this.chroma[p]) * k;
+      }
+      this.rot += dt * (0.015 + 0.03 * dyn);
+      const R = geo.R, pos = [];
+      for (let p = 0; p < 12; p++) {
+        const f = (p * 7) % 12;
+        const a = (f / 12) * TAU - Math.PI / 2 + this.rot;
+        pos[p] = [geo.cx + Math.cos(a) * R, geo.cy + Math.sin(a) * R];
+      }
+      ctx.strokeStyle = rgba(P.highlight, 0.05 + 0.05 * dyn);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(geo.cx, geo.cy, R, 0, TAU);
+      ctx.stroke();
+      // 화음 모양
+      const act = [];
+      for (let p = 0; p < 12; p++) if (this.chroma[p] > 0.5) act.push(p);
+      act.sort((a, b) => this.chroma[b] - this.chroma[a]);
+      const chord = act.slice(0, 4).sort((a, b) => ((a * 7) % 12) - ((b * 7) % 12));
+      if (chord.length >= 2) {
+        ctx.beginPath();
+        chord.forEach((p, i) => (i ? ctx.lineTo(...pos[p]) : ctx.moveTo(...pos[p])));
+        ctx.closePath();
+        ctx.fillStyle = rgba(P.primary, 0.03 + 0.05 * dyn);
+        ctx.fill();
+        ctx.strokeStyle = rgba(P.highlight, 0.12 + 0.3 * dyn);
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      for (let p = 0; p < 12; p++) {
+        const c = this.chroma[p], e = c * c;
+        const sz = 8 + 46 * e * (0.6 + 0.6 * dyn);
+        ctx.globalAlpha = 0.12 + 0.8 * e;
+        ctx.drawImage(this._sprite(P.pitchColors[p], 'star'), pos[p][0] - sz / 2, pos[p][1] - sz / 2, sz, sz);
+      }
+      ctx.globalAlpha = 1;
+      // 부르는 음 → 그 음의 별로 가는 가는 실
+      if (!Number.isNaN(s.pitch) && this.layers.melody) {
+        const pc = ((Math.round(s.pitch) % 12) + 12) % 12;
+        ctx.strokeStyle = rgba(P.pitchColors[pc], 0.1 + 0.25 * s.conf);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(geo.playX, this.orb.y);
+        ctx.quadraticCurveTo(geo.cx, geo.cy, pos[pc][0], pos[pc][1]);
+        ctx.stroke();
+      }
+    }
+
+    _drawRings(t, geo, dyn) {
+      const ctx = this.ctx, P = this.P;
+      const life = 1.6;
+      this.rings = this.rings.filter((r) => t - r.born < life && t >= r.born);
+      for (const r of this.rings) {
+        const age = (t - r.born) / life;
+        const rad = geo.R * (0.25 + age * (r.strong ? 1.5 : 1.0) * (0.8 + 0.5 * dyn));
+        const a = Math.pow(1 - age, 2) * (r.strong ? 0.45 : 0.2) * (0.5 + dyn);
+        ctx.strokeStyle = rgba(r.strong ? P.highlight : P.primary, a);
+        ctx.lineWidth = r.strong ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.arc(geo.cx, geo.cy, rad, 0, TAU);
+        ctx.stroke();
+      }
+      if (this.beatPulse > 0.02) {
+        const sz = geo.R * (0.5 + 0.6 * this.beatPulse);
+        ctx.globalAlpha = 0.25 * this.beatPulse * (0.4 + dyn);
+        ctx.drawImage(this._sprite(P.primary), geo.cx - sz / 2, geo.cy - sz / 2, sz, sz);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    _drawMelody(t, geo, s, dt, dyn) {
+      const ctx = this.ctx, A = this.A, P = this.P;
+      const past = 4.2, fut = 5.4, X = (tt) => geo.playX + (tt - t) * geo.pps;
+      const FLOAT = 9; // 지나간 노래가 위로 떠오르는 속도(px/s)
+      const pcCol = (m) => P.pitchColors[((Math.round(m) % 12) + 12) % 12];
+      // 지나간 노래: 빛의 리본 (실제 음 높이 곡선 — 비브라토까지 보인다)
+      const i0 = clamp(Math.floor((t - past - A.offP) * A.fpsP), 0, A.pitch.length - 1);
+      const i1 = clamp(Math.floor((t - A.offP) * A.fpsP), 0, A.pitch.length - 1);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = i0; i < i1; i++) {
+        const m0 = A.pitch[i], m1 = A.pitch[i + 1];
+        if (Number.isNaN(m0) || Number.isNaN(m1)) continue;
+        const t0 = i / A.fpsP + A.offP, t1 = (i + 1) / A.fpsP + A.offP;
+        const age = (t - t1) / past;
+        const io = clamp(Math.round((t0 - A.offO) * A.fpsO), 0, A.dyn.length - 1);
+        const w = geo.u * (1.5 + 10 * A.dyn[io] * A.conf[i]);
+        const a = Math.pow(1 - clamp(age, 0, 1), 1.6) * (0.25 + 0.6 * A.conf[i]);
+        ctx.strokeStyle = rgba(pcCol(m0), a);
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(X(t0), geo.Y(m0) - (t - t0) * FLOAT);
+        ctx.lineTo(X(t1), geo.Y(m1) - (t - t1) * FLOAT);
+        ctx.stroke();
+      }
+      // 음표: 앞으로 올 것(희미한 악보) · 지금(빛남) · 지나간 것(떠오르며 사라짐)
+      const n0 = Math.max(0, lb(A.notes, t - past - 8, 't0'));
+      for (let k = n0; k < A.notes.length; k++) {
+        const n = A.notes[k];
+        if (n.t0 > t + fut) break;
+        if (n.t1 < t - past) continue;
+        const col = pcCol(n.midi), y = geo.Y(n.midi);
+        const x0 = X(n.t0), x1 = X(n.t1);
+        const h = geo.u * (5 + 9 * n.vel);
+        if (n.t0 > t) {
+          // 앞으로 부를 음: 악보처럼 미리 보이고, 다가올수록 또렷해진다
+          const near = 1 - (n.t0 - t) / fut;
+          const a = 0.18 + 0.4 * Math.pow(near, 1.4);
+          ctx.fillStyle = rgba(col, a * 0.8);
+          this._capsule(x0, y, x1 - x0, h * 0.55);
+          ctx.globalAlpha = Math.min(1, a * 1.5);
+          const sz = geo.u * (18 + 16 * n.vel) * (0.7 + 0.5 * near);
+          ctx.drawImage(this._sprite(col), x0 - sz / 2, y - sz / 2, sz, sz);
+          ctx.globalAlpha = 1;
+        } else if (n.t1 >= t) {
+          // 지금 부르는 음
+          const hh = h * (1 + 0.8 * dyn);
+          ctx.globalAlpha = 0.7;
+          ctx.drawImage(this._sprite(col), x0 - hh, y - hh * 1.6, geo.playX - x0 + hh * 2, hh * 3.2);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = rgba(toWhite(col, 0.35), 0.95);
+          this._capsule(x0, y, geo.playX - x0, hh);
+          ctx.fillStyle = rgba(col, 0.4);
+          this._capsule(geo.playX, y, x1 - geo.playX, h * 0.6);
+        } else {
+          // 지나간 음: 위로 떠오르며 사라진다
+          const age = t - n.t1, a = 0.6 * Math.pow(1 - age / past, 1.5);
+          ctx.fillStyle = rgba(col, a);
+          this._capsule(x0, y - (t - (n.t0 + n.t1) / 2) * FLOAT, x1 - x0, h * 0.75);
+        }
+      }
+      // 지금 부르는 음: 빛 구슬
+      const voiced = !Number.isNaN(s.pitch);
+      const ty = voiced ? geo.Y(s.pitch) : this.orb.y;
+      if (!this.orb.init) { this.orb.y = ty; this.orb.init = true; }
+      this.orb.y += (ty - this.orb.y) * Math.min(1, dt * 18);
+      this.orb.a += ((voiced ? 0.35 + 0.65 * s.conf : 0) - this.orb.a) * Math.min(1, dt * 8);
+      if (this.orb.a > 0.02) {
+        const col = voiced ? pcCol(s.pitch) : P.primary;
+        const sz = geo.u * (80 + 170 * dyn) * (0.6 + 0.4 * this.orb.a);
+        ctx.globalAlpha = this.orb.a;
+        ctx.drawImage(this._sprite(col), geo.playX - sz / 2, this.orb.y - sz / 2, sz, sz);
+        const c2 = sz * 0.3;
+        ctx.drawImage(this._sprite(toWhite(col, 0.6)), geo.playX - c2 / 2, this.orb.y - c2 / 2, c2, c2);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    _shadeMelody(t, geo) {
+      const k = clamp((this.P.mood.lum - 0.2) / 0.35, 0, 1);
+      if (k <= 0.02) return;
+      const ctx = this.ctx, A = this.A, X = (tt) => geo.playX + (tt - t) * geo.pps;
+      const sh = this._shadeSprite();
+      const n0 = Math.max(0, lb(A.notes, t - 2.5, 't0'));
+      ctx.globalAlpha = 0.5 * k;
+      for (let i = n0; i < A.notes.length; i++) {
+        const n = A.notes[i];
+        if (n.t0 > t + 5.4) break;
+        if (n.t1 < t - 1.5) continue;
+        const x0 = X(n.t0), x1 = X(n.t1), y = geo.Y(n.midi), r = geo.u * 34;
+        ctx.drawImage(sh, x0 - r, y - r, x1 - x0 + 2 * r, 2 * r);
+      }
+      if (this.orb.a > 0.05) {
+        const r = geo.u * 120;
+        ctx.globalAlpha = 0.55 * k * this.orb.a;
+        ctx.drawImage(sh, geo.playX - r, this.orb.y - r, 2 * r, 2 * r);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _shadeSprite() {
+      const key = 'shade' + this.P.shadow.join(',');
+      let s = this.sprites.get(key);
+      if (s) return s;
+      s = document.createElement('canvas');
+      s.width = s.height = 64;
+      const g = s.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, rgba(this.P.shadow, 0.9));
+      gr.addColorStop(0.5, rgba(this.P.shadow, 0.45));
+      gr.addColorStop(1, rgba(this.P.shadow, 0));
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 64, 64);
+      this.sprites.set(key, s);
+      return s;
+    }
+
+    _capsule(x, y, w, h) {
+      if (w < h) w = h;
+      const ctx = this.ctx;
+      ctx.beginPath();
+      ctx.roundRect(x, y - h / 2, w, h, h / 2);
+      ctx.fill();
+    }
+
+    _drawHorizon(t, dyn) {
+      const ctx = this.ctx, W = this.W, H = this.H, P = this.P;
+      const y0 = H * 0.93;
+      this.bumps = this.bumps.filter((b) => t - b.born < 1.4 && t >= b.born);
+      const v = W * 0.55, N = 110;
+      ctx.beginPath();
+      for (let k = 0; k <= N; k++) {
+        const x = (k / N) * W;
+        let d = 0;
+        for (const b of this.bumps) {
+          const age = t - b.born, w = W * 0.03 + age * W * 0.03;
+          const dist = Math.abs(x - b.x) - v * age;
+          d += b.amp * Math.exp(-(dist * dist) / (2 * w * w)) * Math.exp(-age * 2.6);
+        }
+        const y = y0 - d - Math.sin(x * 0.01 + this.clock * 0.6) * 1.5;
+        k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.strokeStyle = rgba(P.primary, 0.1 + 0.2 * dyn);
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = rgba(P.highlight, 0.25 + 0.4 * dyn);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    _drawTwinkles(t) {
+      const ctx = this.ctx, P = this.P;
+      this.twinkles = this.twinkles.filter((w) => t - w.born < 0.45 && t >= w.born);
+      for (const w of this.twinkles) {
+        const age = (t - w.born) / 0.45, sz = 6 + 14 * w.s;
+        ctx.globalAlpha = (1 - age) * (0.4 + 0.5 * w.s);
+        ctx.drawImage(this._sprite(P.highlight, 'star'), w.x - sz / 2, w.y - sz / 2, sz, sz);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _ambient(dt, dyn, A) {
+      // 늘 조금씩 떠다니는 빛 가루 (분위기)
+      const rate = (A ? 2 + 10 * dyn : 3) * dt;
+      if (Math.random() < rate) {
+        const P = this.P;
+        this._spawn(Math.random() * this.W, this.H * (0.3 + Math.random() * 0.75), 1, {
+          vmin: 4, vmax: 18, lmin: 3, lmax: 7, smin: 4, smax: 11, cols: P.glows, alpha: 0.45,
+        });
+      }
+    }
+
+    _updateParts(dt) {
+      const style = this.P.style, T = this.clock;
+      let w = 0;
+      for (const p of this.parts) {
+        p.age += dt;
+        if (p.age >= p.life) continue;
+        const f = Math.pow(p.kind === 'spark' ? 0.05 : 0.35, dt);
+        p.vx *= f;
+        p.vy *= f;
+        if (p.kind !== 'spark') {
+          p.vx += Math.sin(p.y * 0.011 + T * 0.7 + p.seed) * 16 * dt;
+          p.vy += Math.cos(p.x * 0.009 - T * 0.5) * 16 * dt;
+          if (style === 'ember') p.vy -= 26 * dt;
+          else if (style === 'dust') p.vy -= 9 * dt;
+          else p.vy += 3 * dt;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        this.parts[w++] = p;
+      }
+      this.parts.length = w;
+    }
+
+    _drawParts() {
+      const ctx = this.ctx, style = this.P.style;
+      const kind = style === 'crystal' ? 'star' : 'glow';
+      for (const p of this.parts) {
+        const k = 1 - p.age / p.life;
+        let a = p.a * Math.pow(k, 1.3);
+        if (p.kind === 'spark') {
+          ctx.strokeStyle = rgba(p.col, a);
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.vx * 0.05, p.y - p.vy * 0.05);
+          ctx.stroke();
+          continue;
+        }
+        if (style !== 'ember') a *= 0.6 + 0.4 * Math.sin(p.age * 9 + p.seed * 6);
+        const sz = p.size * (0.6 + 0.4 * k);
+        ctx.globalAlpha = clamp(a, 0, 1);
+        ctx.drawImage(this._sprite(p.col, kind), p.x - sz / 2, p.y - sz / 2, sz, sz);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _drawSweep(t) {
+      const sw = this.sweep, age = t - sw.born;
+      if (age < 0 || age > 3.2) { if (age > 3.2 || age < -0.1) this.sweep = null; return; }
+      if (age > 1.6) return;
+      const ctx = this.ctx, W = this.W, H = this.H, P = this.P;
+      const p = age / 1.6, x = lerp(-W * 0.3, W * 1.3, p * p * (3 - 2 * p));
+      const g = ctx.createLinearGradient(x - W * 0.2, 0, x + W * 0.2, 0);
+      const a = (0.06 + 0.14 * sw.level) * Math.sin(Math.PI * p);
+      g.addColorStop(0, rgba(P.highlight, 0));
+      g.addColorStop(0.5, rgba(P.highlight, a));
+      g.addColorStop(1, rgba(P.highlight, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    _drawSectionLabel(t) {
+      const sw = this.sweep;
+      if (!sw) return;
+      const age = t - sw.born;
+      if (age < 0 || age > 3.2) return;
+      const ctx = this.ctx, P = this.P;
+      const a = age < 0.6 ? age / 0.6 : age > 2.2 ? Math.max(0, 1 - (age - 2.2)) : 1;
+      const fs = clamp(this.W * 0.014, 12, 22);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `italic 500 ${fs * 1.6}px ${FONT_EN}`;
+      ctx.fillStyle = rgba(P.highlight, 0.85 * a);
+      ctx.fillText(sw.label + (sw.climax ? ' ✦' : ''), this.W / 2, this.H * 0.075);
+      ctx.font = `400 ${fs}px ${FONT_KR}`;
+      ctx.fillStyle = rgba(P.highlight, 0.6 * a);
+      ctx.fillText(WORD(sw.level), this.W / 2, this.H * 0.075 + fs * 1.6);
+    }
+
+    /* ---- 가사 ---- */
+    _dissolveAt(k) {
+      const L = this.lyrics, line = L[k];
+      return Math.min(line.end + 0.8, k + 1 < L.length ? L[k + 1].t : Infinity);
+    }
+
+    _layout(line, fs) {
+      if (line._fs === fs && line._lay) return line._lay;
+      const ctx = this.ctx;
+      ctx.font = `500 ${fs}px ${FONT_KR}`;
+      const ws = line.chars.map((c) => ctx.measureText(c.ch).width);
+      const xs = [];
+      let x = 0;
+      for (const w of ws) { xs.push(x); x += w; }
+      line._lay = { ws, xs, total: x };
+      line._fs = fs;
+      return line._lay;
+    }
+
+    _drawLyrics(t, dyn) {
+      const L = this.lyrics;
+      if (!L.length) return;
+      const W = this.W, H = this.H, P = this.P, ctx = this.ctx;
+      let fs = clamp(W * 0.03, 18, 54);
+      const li = lb(L, t + 0.35, 't') - 1;
+      const baseY = H * 0.81;
+      for (let k = Math.max(0, li - 1); k <= li; k++) {
+        const line = L[k];
+        const ds = this._dissolveAt(k);
+        if (t > ds + 1.3 || t < line.t - 0.35) continue;
+        const d = t > ds ? (t - ds) / 1.3 : 0;
+        const appear = clamp((t - (line.t - 0.35)) / 0.35, 0, 1);
+        let f = fs;
+        const lay0 = this._layout(line, fs);
+        if (lay0.total > W * 0.86) f = Math.floor((fs * W * 0.86) / lay0.total);
+        this._drawLine(line, k, W / 2, baseY, f, t, d, appear, dyn);
+      }
+      const nx = L[li + 1];
+      if (nx && nx.t - t < 4 && nx.t - t > 0.35) {
+        const a = 0.3 * clamp((4 - (nx.t - t)) / 1.5, 0, 1);
+        ctx.font = `400 ${fs * 0.6}px ${FONT_KR}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = rgba(P.highlight, a);
+        ctx.fillText(nx.text, W / 2, baseY + fs * 1.5);
+      }
+    }
+
+    _drawLine(line, k, cx, cy, fs, t, d, appear, dyn) {
+      const ctx = this.ctx, P = this.P;
+      const lay = this._layout(line, fs);
+      const x0 = cx - lay.total / 2;
+      ctx.font = `500 ${fs}px ${FONT_KR}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      if (d > 0 && !this.dissolved.has(k)) {
+        this.dissolved.add(k);
+        if (this.layers.particles) {
+          line.chars.forEach((c, j) => {
+            if (c.ch.trim() === '') return;
+            this._spawn(x0 + lay.xs[j] + lay.ws[j] / 2, cy, 5, {
+              angle: -Math.PI / 2, spread: 2.2, vmin: 15, vmax: 90, lmin: 1, lmax: 2.4, smin: 5, smax: 13,
+              cols: [P.highlight, P.primary, P.accent], alpha: 0.7,
+            });
+          });
+        }
+      }
+      for (let j = 0; j < line.chars.length; j++) {
+        const c = line.chars[j];
+        if (c.ch.trim() === '') continue;
+        const w = lay.ws[j], x = x0 + lay.xs[j];
+        const since = t - c.t;
+        let a, sc = 1, glow, dy = 0, col;
+        if (since < 0) { a = 0.34 * appear; col = P.highlight; glow = 0; }
+        else if (since < 0.7) {
+          const p = since / 0.7;
+          sc = 1 + 0.3 * (1 - p) * (1 - p);
+          a = 1;
+          glow = 26 * (1 - p) + 8;
+          dy = -6 * (1 - p);
+          col = toWhite(P.accent, 0.3 + 0.6 * p);
+        } else { a = 0.95; glow = 8; col = P.highlight; }
+        if (c.t > this.prevT && c.t <= t && d === 0 && this.layers.particles && t - this.prevT < 0.3) {
+          this._spawn(x + w / 2, cy - fs * 0.45, 3, { angle: -Math.PI / 2, spread: 1.2, vmin: 20, vmax: 60, lmin: 0.6, lmax: 1.2, smin: 4, smax: 9, cols: [P.accent, P.highlight], alpha: 0.8 });
+        }
+        if (d > 0) {
+          const dd = clamp(d * 1.15 - j * 0.012, 0, 1);
+          a *= 1 - dd;
+          dy -= dd * fs * 1.6 + Math.sin(j * 1.7) * dd * 12;
+        }
+        if (a <= 0.01) continue;
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.shadowColor = rgba(P.accent, 0.9);
+        ctx.shadowBlur = glow * (0.6 + 0.7 * dyn);
+        ctx.fillStyle = rgba(col, 1);
+        ctx.translate(x + w / 2, cy + dy);
+        ctx.scale(sc, sc);
+        ctx.fillText(c.ch, -w / 2, 0);
+        ctx.restore();
+      }
+    }
+  }
+
+  MV.Visualizer = Visualizer;
+})();
