@@ -88,20 +88,22 @@
   /* ---------- 파일 ---------- */
   const isAudio = (f) => /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(f.name);
   const isImage = (f) => /^image\//.test(f.type);
+  const isVideo = (f) => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v)$/i.test(f.name);
   const isText = (f) => /\.(lrc|txt)$/i.test(f.name) || f.type === 'text/plain';
 
   function routeFiles(files) {
     const list = [...files];
-    const img = list.find(isImage), txt = list.find(isText), aud = list.find(isAudio);
-    if (img) loadImage(img);
+    const bgs = list.filter((f) => isImage(f) || isVideo(f)), txt = list.find(isText), aud = list.find((f) => isAudio(f) && !isVideo(f));
+    if (bgs.length) loadBackgrounds(bgs);
     if (txt) txt.text().then((t) => setLyricsText(t, true));
     if (aud) loadAudio(aud);
   }
 
-  for (const [id, fn] of [['#slotAudio', loadAudio], ['#slotImage', loadImage], ['#slotLyrics', (f) => f.text().then((t) => setLyricsText(t, true))]]) {
+  for (const [id, fn] of [['#slotAudio', loadAudio], ['#slotLyrics', (f) => f.text().then((t) => setLyricsText(t, true))]]) {
     const inp = $(id + ' input');
     inp.addEventListener('change', () => { if (inp.files[0]) fn(inp.files[0]); inp.value = ''; });
   }
+  { const inp = $('#slotImage input'); inp.addEventListener('change', () => { if (inp.files.length) loadBackgrounds([...inp.files]); inp.value = ''; }); }
   const markSlot = (id, text) => { const s = $(id); s.classList.add('done'); s.querySelector('[data-name]').textContent = text; };
 
   async function loadAudio(file, nameOverride) {
@@ -135,18 +137,80 @@
     }
   }
 
-  function loadImage(file) {
-    const url = typeof file === 'string' ? file : URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const P = MV.extractPalette(img);
-      vis.setBackground(img);
-      vis.setPalette(P);
-      showPalette(P);
-      if (typeof file !== 'string') markSlot('#slotImage', file.name);
-    };
-    img.src = url;
+  /* 배경: 이미지 최대 10장 · 그중 영상은 3개까지. 여러 개면 곡의 구간이 바뀔 때마다 다음 배경으로 넘어간다 (파일 이름 순서) */
+  const MAX_BG = 10, MAX_VIDEO = 3;
+  function loadImageEl(src) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res({ el: img, kind: 'image', w: img.naturalWidth, h: img.naturalHeight, P: MV.extractPalette(img) });
+      img.onerror = rej;
+      img.src = src;
+    });
   }
+  function loadVideoEl(src) {
+    return new Promise((res, rej) => {
+      const v = document.createElement('video');
+      v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+      v.setAttribute('playsinline', '');
+      v.onerror = () => rej(new Error('video'));
+      v.onloadeddata = () => {
+        // 팔레트는 앞부분 장면 하나에서 뽑는다
+        v.onseeked = () => {
+          v.onseeked = null;
+          const c = document.createElement('canvas');
+          c.width = v.videoWidth; c.height = v.videoHeight;
+          c.getContext('2d').drawImage(v, 0, 0);
+          v.currentTime = 0;
+          res({ el: v, kind: 'video', url: src, w: v.videoWidth, h: v.videoHeight, P: MV.extractPalette(c) });
+        };
+        v.currentTime = Math.min(1, (v.duration || 2) * 0.2);
+      };
+      v.src = src;
+    });
+  }
+  async function loadBackgrounds(files) {
+    let list = [...files].filter((f) => typeof f === 'string' || isImage(f) || isVideo(f));
+    if (list.some((f) => typeof f !== 'string')) list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko', { numeric: true }));
+    let nv = 0;
+    list = list.filter((f) => !(typeof f !== 'string' && isVideo(f)) || ++nv <= MAX_VIDEO).slice(0, MAX_BG);
+    const items = [];
+    for (const f of list) {
+      const isStr = typeof f === 'string';
+      const src = isStr ? f : URL.createObjectURL(f);
+      const video = isStr ? /\.(mp4|webm|mov|m4v)$/i.test(f) : isVideo(f);
+      try { items.push(await (video ? loadVideoEl(src) : loadImageEl(src))); }
+      catch (e) { console.warn('배경을 읽지 못했습니다', f.name || f, e); if (!isStr) URL.revokeObjectURL(src); }
+    }
+    if (!items.length) { alert('배경 파일을 읽지 못했습니다 (이미지 또는 MP4·WebM 영상).'); return; }
+    vis.setBackgrounds(items);
+    const nImg = items.filter((b) => b.kind === 'image').length, nVid = items.length - nImg;
+    const label = items.length === 1 ? (list[0].name || '배경') : [nImg && `이미지 ${nImg}장`, nVid && `영상 ${nVid}개`].filter(Boolean).join(' · ') + ' — 구간마다 바뀜';
+    markSlot('#slotImage', label);
+    applyFormat();
+  }
+  const loadImage = (f) => loadBackgrounds([f]);
+  vis.onPalette = (P) => showPalette(P);
+
+  /* 화면 비율: 자동(첫 배경 모양 · 없으면 화면 방향) · 16:9 · 9:16 · 1:1 — 미리 보기도 녹화와 같은 비율로 */
+  const FORMATS = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
+  let format = 'auto';
+  function resolvedFormat() {
+    if (format !== 'auto') return format;
+    const b = vis.bgs[0];
+    const r = b ? b.w / b.h : innerWidth / innerHeight;
+    return r < 0.85 ? '9:16' : r > 1.18 ? '16:9' : '1:1';
+  }
+  function applyFormat() {
+    const f = resolvedFormat(), [w, h] = FORMATS[f];
+    vis.setAspect(w / h);
+    const o = $('#fmtSel option[value="auto"]');
+    if (o) o.textContent = `자동 (${f}) · Auto`;
+    const rb = $('.tools [data-act="record"] .en');
+    if (rb) rb.textContent = 'Record ' + f;
+  }
+  $('#fmtSel').addEventListener('change', (e) => { format = e.target.value; applyFormat(); });
+  addEventListener('resize', () => { if (format === 'auto' && !vis.bgs.length) applyFormat(); });
+  applyFormat();
 
   function showPalette(P) {
     const sw = P.glows.map((c) => `<i style="background:${rgb(c)}"></i>`).join('');
@@ -358,7 +422,8 @@
     const mime = pickMime();
     if (!mime) { alert('이 브라우저는 영상 녹화를 지원하지 않습니다 (Chrome·Edge 권장).'); return; }
     player.pause();
-    vis.setFixedSize({ w: 1920, h: 1080 });
+    const [fw, fh] = FORMATS[resolvedFormat()];
+    vis.setFixedSize({ w: fw, h: fh });
     vis.reset();
     const stream = new MediaStream([...$('#stage').captureStream(30).getVideoTracks(), ...player.recDest.stream.getAudioTracks()]);
     const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12e6, audioBitsPerSecond: 256e3 });
@@ -434,6 +499,7 @@
     const dt = (now - lastFrame) / 1000;
     lastFrame = now;
     const t = player.time();
+    vis.playing = player.playing;
     vis.frame(t, dt);
     if (st.A && (tlTick++ & 3) === 0) {
       drawTimeline();
@@ -448,7 +514,7 @@
   /* 개발 확인용 (localhost에서만): ?audio=…&bg=…&lrc=… (같은 서버의 파일) */
   const q = DEV ? new URLSearchParams(location.search) : new URLSearchParams();
   (async () => {
-    if (q.get('bg')) loadImage(q.get('bg'));
+    if (q.get('bg')) loadBackgrounds(q.get('bg').split(','));
     if (q.get('lrc')) st.pending = await (await fetch(q.get('lrc'))).text();
     if (q.get('audio')) {
       const u = q.get('audio');

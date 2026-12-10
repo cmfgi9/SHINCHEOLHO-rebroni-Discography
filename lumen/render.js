@@ -28,6 +28,20 @@
   const FONT_KR = '"Gowun Batang","Noto Serif KR","Nanum Myeongjo","Batang",serif';
   const FONT_EN = '"Cormorant Garamond","Georgia",serif';
 
+  // 두 팔레트 사이 색 (배경이 바뀔 때). 숫자 배열(색)만 섞고 나머지는 도착 팔레트 값.
+  function mixPalette(a, b, k) {
+    const mix = (x, y) => {
+      if (Array.isArray(x) && Array.isArray(y)) {
+        if (x.length && typeof x[0] === 'number') return x.map((v, i) => Math.round(v + ((y[i] ?? v) - v) * k));
+        return y.map((v, i) => (x[i] !== undefined ? mix(x[i], v) : v));
+      }
+      if (x && y && typeof x === 'object' && typeof y === 'object') { const o = {}; for (const key in y) o[key] = mix(x[key], y[key]); return o; }
+      if (typeof x === 'number' && typeof y === 'number') return x + (y - x) * k;
+      return y;
+    };
+    return mix(a, b);
+  }
+
   class Visualizer {
     constructor(canvas) {
       this.cv = canvas;
@@ -38,9 +52,15 @@
       this.sprites = new Map();
       this.A = null;
       this.lyrics = [];
-      this.bg = null;
-      this.bgBlur = null;
+      this.bgs = [];        // 배경 목록 [{ el, kind:'image'|'video', w, h, blur, small, P }]
+      this.bgCur = -1;      // 지금 보이는 배경
+      this.bgPrev = -1;     // 사라지는 배경 (크로스페이드)
+      this.bgFade = 1;
+      this.bgSeg = [0];     // 배경이 바뀌는 시각들 (구간 시작 + 긴 구간은 마디에서 나눔)
+      this.playing = false; // 배경 영상 재생 여부 (app이 알려 줌)
+      this.onPalette = null;
       this.fixed = null;
+      this.aspect = 0;      // 0 = 창 크기 그대로, 아니면 가로/세로 비율로 맞춰 그림(남는 곳은 검은 띠)
       this.clock = 0;
       this.chroma = new Float32Array(12);
       this.rot = 0;
@@ -74,6 +94,12 @@
         this.W = this.fixed.w; this.H = this.fixed.h;
         this.cv.width = this.W; this.cv.height = this.H;
         this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      } else if (this.aspect) {
+        // 녹화될 화면 비율 그대로 미리 보기 — 캔버스는 CSS object-fit: contain으로 가운데 맞춤
+        this.W = Math.min(innerWidth, innerHeight * this.aspect);
+        this.H = this.W / this.aspect;
+        this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       } else {
         this.W = innerWidth; this.H = innerHeight;
         this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
@@ -82,21 +108,110 @@
       for (const l of this.lyrics) l._fs = 0;
     }
     setFixedSize(s) { this.fixed = s; this.resize(); }
+    setAspect(a) { this.aspect = a || 0; this.resize(); }
 
-    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); }
+    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this._planBgs(); }
     setPalette(P) { this.P = P; this.sprites.clear(); }
     setLyrics(lines) { this.lyrics = lines || []; this.dissolved = new Set(); }
-    setBackground(img) {
-      this.bg = img;
-      this.bgBlur = null;
-      if (!img) return;
-      const w = 480, h = Math.round((480 * img.height) / img.width);
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      const g = c.getContext('2d');
-      g.filter = 'blur(7px)';
-      g.drawImage(img, -10, -10, w + 20, h + 20);
-      this.bgBlur = c;
+    /* ---- 배경 (이미지 여러 장 · 영상) ---- */
+    // items: [{ el, kind, w, h, P }] — 이미지는 흐린 사본을 미리 만들고, 영상은 프레임마다 작게 줄여 흐리게 쓴다
+    setBackgrounds(items) {
+      for (const b of this.bgs) if (b.kind === 'video') { b.el.pause(); if (b.url) URL.revokeObjectURL(b.url); }
+      this.bgs = items || [];
+      for (const b of this.bgs) {
+        if (b.kind === 'image') {
+          const w = 480, h = Math.max(1, Math.round((480 * b.h) / b.w));
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const g = c.getContext('2d');
+          g.filter = 'blur(7px)';
+          g.drawImage(b.el, -10, -10, w + 20, h + 20);
+          b.blur = c;
+        } else {
+          const c = document.createElement('canvas');
+          c.width = 96; c.height = Math.max(1, Math.round((96 * b.h) / b.w));
+          b.small = c;
+        }
+      }
+      this.bgCur = this.bgs.length ? 0 : -1;
+      this.bgPrev = -1;
+      this.bgFade = 1;
+      this._planBgs();
+      if (this.bgs.length) this._applyPalette(this.bgs[0].P);
+    }
+    setBackground(img) { // 예전 방식 호환: 이미지 한 장
+      this.setBackgrounds(img ? [{ el: img, kind: 'image', w: img.naturalWidth || img.width, h: img.naturalHeight || img.height, P: MV.extractPalette(img) }] : []);
+    }
+    // 배경이 바뀌는 시각: 구간이 시작할 때. 배경이 구간보다 많으면 긴 구간을 마디 경계에서 반으로 나눠 자리를 만든다.
+    _planBgs() {
+      const A = this.A, n = this.bgs.length;
+      if (!A || n < 2) { this.bgSeg = [0]; return; }
+      const seg = A.sections.map((x) => [x.t0, x.t1]);
+      const bars = A.beats.filter((_, k) => A.downbeat[k]);
+      while (seg.length < n) {
+        let li = 0;
+        for (let i = 1; i < seg.length; i++) if (seg[i][1] - seg[i][0] > seg[li][1] - seg[li][0]) li = i;
+        const [a, b] = seg[li];
+        if (b - a < 12) break;
+        let m = (a + b) / 2, best = m, bd = Infinity;
+        for (const x of bars) { const d = Math.abs(x - m); if (x > a + 4 && x < b - 4 && d < bd) { bd = d; best = x; } }
+        seg.splice(li, 1, [a, best], [best, b]);
+      }
+      this.bgSeg = seg.map((x) => x[0]);
+      this.bgSeg[0] = 0;
+    }
+    _bgIndexAt(t) {
+      const n = this.bgs.length;
+      if (n < 2) return n ? 0 : -1;
+      let i = 0;
+      while (i + 1 < this.bgSeg.length && t >= this.bgSeg[i + 1]) i++;
+      return i % n;
+    }
+    // 배경이 바뀔 때 빛의 색도 함께 옮겨 간다 (몇 단계로 나눠 — 빛 스프라이트를 프레임마다 새로 만들지 않게)
+    _applyPalette(P) {
+      this.setPalette(P);
+      if (this.onPalette) this.onPalette(P);
+    }
+    _updateBg(t, dt, jumped) {
+      const want = this._bgIndexAt(t);
+      if (want !== this.bgCur) {
+        if (jumped || this.bgCur < 0) { this.bgCur = want; this.bgPrev = -1; this.bgFade = 1; this._applyPalette(this.bgs[want].P); }
+        else { this.bgPrev = this.bgCur; this.bgCur = want; this.bgFade = 0; this._palStep = -1; }
+      }
+      if (this.bgFade < 1) {
+        this.bgFade = Math.min(1, this.bgFade + dt / 1.8);
+        const step = Math.round(this.bgFade * 6);
+        if (step !== this._palStep && this.bgPrev >= 0) {
+          this._palStep = step;
+          this._applyPalette(step >= 6 ? this.bgs[this.bgCur].P : mixPalette(this.bgs[this.bgPrev].P, this.bgs[this.bgCur].P, step / 6));
+        }
+        if (this.bgFade >= 1) this.bgPrev = -1;
+      }
+      // 보이는 영상만 재생 (나머지는 멈춰 기기 부담을 줄임)
+      this.bgs.forEach((b, i) => {
+        if (b.kind !== 'video') return;
+        const on = this.playing && (i === this.bgCur || i === this.bgPrev);
+        if (on && b.el.paused) b.el.play().catch(() => {});
+        else if (!on && !b.el.paused) b.el.pause();
+      });
+    }
+    _drawBgItem(b, alpha, dyn) {
+      const ctx = this.ctx, W = this.W, H = this.H;
+      let src = b.el;
+      if (this.layers.blur) {
+        if (b.kind === 'image') src = b.blur;
+        else { b.small.getContext('2d').drawImage(b.el, 0, 0, b.small.width, b.small.height); src = b.small; }
+      }
+      const zoom = 1.05 + 0.03 * dyn + 0.012 * this.beatPulse;
+      const sc = Math.max(W / b.w, H / b.h) * zoom;
+      const dw = b.w * sc, dh = b.h * sc;
+      // 세로로 남는 그림은 위쪽(얼굴이 있는 곳)을 더 보이게 — 가로로 남으면 가운데
+      const fy = dh > H * 1.02 ? 0.2 : 0.5;
+      const ox = (W - dw) / 2 + Math.sin(this.clock * 0.05) * W * 0.012;
+      const oy = (H - dh) * fy + Math.cos(this.clock * 0.04) * H * 0.01;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(src, ox, oy, dw, dh);
+      ctx.globalAlpha = 1;
     }
 
     _sprite(c, kind) {
@@ -253,6 +368,7 @@
       if (A) this._events(t, geo);
 
       // 1. 배경
+      if (this.bgs.length) this._updateBg(t, dt, Math.abs(t - this.prevT) > 1);
       this.beatPulse *= Math.pow(0.02, dt);
       this.flash *= Math.pow(0.015, dt);
       this._drawBg(dyn);
@@ -288,14 +404,12 @@
 
     _drawBg(dyn) {
       const ctx = this.ctx, W = this.W, H = this.H, P = this.P;
-      const img = this.layers.blur && this.bgBlur ? this.bgBlur : this.bg;
-      if (img) {
-        const zoom = 1.05 + 0.03 * dyn + 0.012 * this.beatPulse;
-        const sc = Math.max(W / img.width, H / img.height) * zoom;
-        const dw = img.width * sc, dh = img.height * sc;
-        const ox = (W - dw) / 2 + Math.sin(this.clock * 0.05) * W * 0.012;
-        const oy = (H - dh) / 2 + Math.cos(this.clock * 0.04) * H * 0.01;
-        ctx.drawImage(img, ox, oy, dw, dh);
+      if (this.bgCur >= 0) {
+        ctx.fillStyle = rgba(P.shadow, 1);
+        ctx.fillRect(0, 0, W, H);
+        const e = this.bgFade * this.bgFade * (3 - 2 * this.bgFade);
+        if (this.bgPrev >= 0) this._drawBgItem(this.bgs[this.bgPrev], 1, dyn);
+        this._drawBgItem(this.bgs[this.bgCur], this.bgPrev >= 0 ? e : 1, dyn);
         ctx.fillStyle = rgba(P.shadow, P.overlay + 0.08 - 0.14 * dyn);
         ctx.fillRect(0, 0, W, H);
       } else {

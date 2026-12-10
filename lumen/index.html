@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=1" />
+  <link rel="stylesheet" href="lumen.css?v=2" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -29,9 +29,9 @@
         <em data-name>끌어다 놓거나 눌러서 고르기</em>
       </label>
       <label class="slot" id="slotImage">
-        <input type="file" accept="image/*" hidden />
-        <b>배경 이미지</b><span class="en">Background · 선택</span>
-        <em data-name>이미지 색에 맞춰 빛의 색이 바뀝니다</em>
+        <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" multiple hidden />
+        <b>배경 이미지 · 영상</b><span class="en">Background · 선택 · 여러 개</span>
+        <em data-name>여러 장이면 곡의 구간마다 바뀌고, 빛의 색도 따라갑니다</em>
       </label>
       <label class="slot" id="slotLyrics">
         <input type="file" accept=".lrc,.txt,text/plain" hidden />
@@ -63,7 +63,7 @@
       <span class="time" id="tDur">0:00</span>
       <div class="tools">
         <button data-act="lyrics">가사<span class="en">Lyrics</span></button>
-        <button data-act="image">배경<span class="en">Image</span></button>
+        <button data-act="image">배경<span class="en">Image · Video</span></button>
         <button data-act="layers">표현<span class="en">Layers</span></button>
         <button data-act="record">녹화<span class="en">Record</span></button>
         <button data-act="full">전체 화면<span class="en">Full</span></button>
@@ -71,6 +71,14 @@
       </div>
     </div>
     <div class="pop" id="layersPop" hidden>
+      <label class="fmt">화면 비율 <span class="en">Format</span>
+        <select id="fmtSel">
+          <option value="auto">자동 · Auto</option>
+          <option value="16:9">16:9 가로 · YouTube</option>
+          <option value="9:16">9:16 세로 · Shorts</option>
+          <option value="1:1">1:1 정사각</option>
+        </select>
+      </label>
       <label><input type="checkbox" data-layer="cosmos" checked /> 소수 우주 <span class="en">Prime Cosmos</span></label>
       <label><input type="checkbox" data-layer="melody" checked /> 멜로디 <span class="en">Melody</span></label>
       <label><input type="checkbox" data-layer="harmony" checked /> 화성 별자리 <span class="en">Harmony</span></label>
@@ -114,7 +122,7 @@
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=1"></script>
   <script src="cosmos.js?v=1"></script>
-  <script src="render.js?v=1"></script>
-  <script src="app.js?v=1"></script>
+  <script src="render.js?v=3"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

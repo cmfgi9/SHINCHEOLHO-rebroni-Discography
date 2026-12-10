@@ -140,3 +140,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
   #timeline { order: 5; flex-basis: 100%; }
   .tools button .en { display: none; }
 }
+
+/* 화면 비율 고르기 */
+.pop .fmt { flex-wrap: wrap; gap: 6px 8px; padding-bottom: 8px; margin-bottom: 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); cursor: default; }
+.pop .fmt select { flex: 1 0 100%; font: inherit; font-size: 13px; color: inherit; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; padding: 6px 8px; }
+.pop .fmt select option { color: #111; }
