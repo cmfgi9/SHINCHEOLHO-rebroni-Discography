@@ -348,10 +348,11 @@
    * 그림 층만 바꾸고, 공감각·밝은 곳 피하기·배경 흐리게(스타일)는 그대로 둔다. 고른 구성은 이 기기에 기억(rebroni-lumen-scene). */
   const SCENE_KEY = 'rebroni-lumen-scene';
   const PRESETS = {
-    cosmos: { cosmos: true, ring: false, nebula: false, fluid: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true },
-    nebula: { cosmos: false, ring: false, nebula: true, fluid: false, melody: true, harmony: false, rhythm: true, lyrics: true, particles: true },
-    fluid: { cosmos: false, ring: false, nebula: false, fluid: true, melody: true, harmony: false, rhythm: false, lyrics: true, particles: false },
-    archive: { cosmos: false, ring: true, nebula: false, fluid: false, melody: false, harmony: false, rhythm: false, lyrics: true, particles: false },
+    cosmos: { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true },
+    nebula: { cosmos: false, ring: false, nebula: true, fluid: false, terrain: false, melody: true, harmony: false, rhythm: true, lyrics: true, particles: true },
+    fluid: { cosmos: false, ring: false, nebula: false, fluid: true, terrain: false, melody: true, harmony: false, rhythm: false, lyrics: true, particles: false },
+    terrain: { cosmos: false, ring: false, nebula: false, fluid: false, terrain: true, melody: false, harmony: false, rhythm: false, lyrics: true, particles: true },
+    archive: { cosmos: false, ring: true, nebula: false, fluid: false, terrain: false, melody: false, harmony: false, rhythm: false, lyrics: true, particles: false },
   };
   function matchPreset() {
     for (const [name, p] of Object.entries(PRESETS)) if (Object.keys(p).every((k) => vis.layers[k] === p[k])) return name;
@@ -376,6 +377,9 @@
   } catch (e) { /* 처음 */ }
   if (!MV.Fluid.supported()) { // WebGL2를 못 쓰는 기기: 유체 자리에 성운
     for (const el of document.querySelectorAll('[data-fluid-note]')) el.textContent = '이 기기는 성운으로 대신 · Nebula fallback';
+  }
+  if (!MV.Terrain.supported()) {
+    for (const el of document.querySelectorAll('[data-terrain-note]')) el.textContent = '이 기기는 성운으로 대신 · Nebula fallback';
   }
   syncLayerUI();
   $('#presetRow').addEventListener('click', (e) => { const b = e.target.closest('[data-preset]'); if (b) applyPreset(b.dataset.preset); });

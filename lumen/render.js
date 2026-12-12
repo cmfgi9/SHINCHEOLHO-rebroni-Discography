@@ -73,7 +73,7 @@
       this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
-      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true };
+      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true };
       this.cosmos = new MV.PrimeCosmos();
       this.ring = new MV.SoundRing();
       this.P = MV.defaultPalette();
@@ -97,6 +97,7 @@
       this.parts = [];
       this.nebula = new MV.Nebula();
       this.fluid = null; // 빛의 유체(WebGL) — 처음 켤 때 만든다
+      this.terrain = null; // 소리 지형(WebGL) — 처음 켤 때 만든다
       this.gestures = [];      // 기록한 손짓 [{t,u,v,k}] — 곡 시각 기준, 내보내기에서도 그대로 재생
       this.liveTouches = null; // 지금 누르고 있는 손짓(기록하지 않을 때, 미리 보기만)
       this.touchesPx = [];
@@ -113,6 +114,7 @@
       this.parts.length = 0;
       this.nebula.reset(this.lite ? 600 : 1800);
       if (this.fluid) this.fluid.reset();
+      if (this.terrain) this.terrain.reset();
       this.rings = [];
       this.bumps = [];
       this.twinkles = [];
@@ -155,7 +157,7 @@
     getScene() { return { layers: { ...this.layers }, preset: this.preset }; }
     setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; }
     setAspect(a) { this.aspect = a || 0; this.resize(); }
-    dispose() { if (this.fluid) this.fluid.dispose(); this.fluid = null; }
+    dispose() { if (this.fluid) this.fluid.dispose(); if (this.terrain) this.terrain.dispose(); this.fluid = this.terrain = null; }
 
     setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this._planBgs(); }
     setPalette(P) { this.P = P; this.sprites.clear(); this._syn = new Map(); }
@@ -507,6 +509,34 @@
       this.beatPulse *= Math.pow(0.02, dt);
       this.flash *= Math.pow(0.015, dt);
       this._drawBg(dyn);
+      // 소리 지형: 배경은 지평선 너머 하늘, 지형은 보통 합성으로 덮는다(WebGL을 못 쓰면 성운으로 대신)
+      let terrOn = false;
+      if (A && this.layers.terrain) {
+        if (!this.terrain) this.terrain = new MV.Terrain(this.lite);
+        // 밝은 곳 피하기: 산도 얼굴처럼 밝은 곳에선 비쳐 보이게 따로 그려 덜어 낸 뒤 얹는다
+        const tm = this.layers.mask && this.bgCur >= 0;
+        let g = ctx;
+        if (tm) {
+          if (!this.terrCv || this.terrCv.width !== this.cv.width || this.terrCv.height !== this.cv.height) {
+            this.terrCv = document.createElement('canvas');
+            this.terrCv.width = this.cv.width; this.terrCv.height = this.cv.height;
+            this.terrCtx = this.terrCv.getContext('2d');
+          }
+          g = this.terrCtx;
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.clearRect(0, 0, this.terrCv.width, this.terrCv.height);
+          g.setTransform(ctx.getTransform());
+        }
+        this.terrain.draw(this, t, dt, A, g);
+        terrOn = this.terrain.ok;
+        if (tm && terrOn) {
+          this._applyMask(g, dyn);
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(this.terrCv, 0, 0);
+          ctx.restore();
+        }
+      }
 
       // 밝은 배경: 빛 아래에 옅은 그늘을 깔아야 빛이 보인다
       if (A && this.layers.melody) this._shadeMelody(t, geo);
@@ -530,7 +560,7 @@
       const rayTarget = A && (climax || secLevel > 0.78) ? 1 : 0;
       this.rayI += (rayTarget - this.rayI) * Math.min(1, dt * 0.8);
       // 빛의 유체: 이 기기에서 WebGL을 못 쓰면 성운으로 대신
-      let nebOn = this.layers.nebula;
+      let nebOn = this.layers.nebula || (A && this.layers.terrain && !terrOn);
       if (A && this.layers.fluid) {
         if (!this.fluid) this.fluid = new MV.Fluid(this.lite);
         this.fluid.update(this, t, dt, A, s, geo, this.touchesPx);
@@ -542,6 +572,7 @@
         this.nebula.update(t, dt, A, s, this.touchesPx.map((g) => ({ x: (g.x - geo.cx) / NS, y: (g.y - geo.cy) / NS, kind: g.kind, s: g.s, age: g.age })));
         this.nebula.draw(this, geo);
       }
+      if (terrOn) this.terrain.drawRibbon(this, t, dyn);
       if (A && this.layers.cosmos) this.cosmos.draw(this, t, dt, geo, s, dyn);
       if (A && this.layers.ring) {
         // 나이테 장면 + 세로 화면: 얼굴(위쪽)을 비켜 아래로 내리고 조금 작게
