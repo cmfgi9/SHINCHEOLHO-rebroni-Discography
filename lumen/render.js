@@ -42,8 +42,22 @@
     return mix(a, b);
   }
 
+  // 씨앗이 같으면 같은 수열 — 처음부터 같은 간격으로 그리면 미리 보기와 내보낸 영상이 같다
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const BG_FADE = 1.8; // 배경 크로스페이드 길이(초)
+
   class Visualizer {
-    constructor(canvas) {
+    // opts.offline: 영상 내보내기용 — 화면 크기를 따르지 않고, 배경 영상 프레임은 밖에서 b.frame으로 넣어 준다
+    constructor(canvas, opts = {}) {
+      this.offline = !!opts.offline;
+      this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
       this.layers = { cosmos: true, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false };
@@ -56,6 +70,7 @@
       this.bgCur = -1;      // 지금 보이는 배경
       this.bgPrev = -1;     // 사라지는 배경 (크로스페이드)
       this.bgFade = 1;
+      this._palKey = -1;
       this.bgSeg = [0];     // 배경이 바뀌는 시각들 (구간 시작 + 긴 구간은 마디에서 나눔)
       this.playing = false; // 배경 영상 재생 여부 (app이 알려 줌)
       this.onPalette = null;
@@ -68,10 +83,13 @@
       this.parts = [];
       this.reset();
       this.resize();
-      addEventListener('resize', () => this.resize());
+      if (!this.offline) addEventListener('resize', () => this.resize());
     }
 
     reset() {
+      this.rand = mulberry32(0x5eed1);
+      this.clock = 0;
+      this.dynS = 0.15;
       this.parts.length = 0;
       this.rings = [];
       this.bumps = [];
@@ -89,7 +107,7 @@
     }
 
     resize() {
-      const dpr = Math.min(devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(devicePixelRatio || 1, this.lite ? 1 : 1.5);
       if (this.fixed) {
         this.W = this.fixed.w; this.H = this.fixed.h;
         this.cv.width = this.W; this.cv.height = this.H;
@@ -108,6 +126,10 @@
       for (const l of this.lyrics) l._fs = 0;
     }
     setFixedSize(s) { this.fixed = s; this.resize(); }
+    get maxParts() { return this.lite ? 700 : 1500; }
+    // 화면 구성(켜고 끈 층 등) — 내보내기용 시각화에 그대로 옮기고, 이후 프리셋의 바탕
+    getScene() { return { layers: { ...this.layers } }; }
+    setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); }
     setAspect(a) { this.aspect = a || 0; this.resize(); }
 
     setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this._planBgs(); }
@@ -145,6 +167,7 @@
     // 배경이 바뀌는 시각: 구간이 시작할 때. 배경이 구간보다 많으면 긴 구간을 마디 경계에서 반으로 나눠 자리를 만든다.
     _planBgs() {
       const A = this.A, n = this.bgs.length;
+      this._palKey = -1;
       if (!A || n < 2) { this.bgSeg = [0]; return; }
       const seg = A.sections.map((x) => [x.t0, x.t1]);
       const bars = A.beats.filter((_, k) => A.downbeat[k]);
@@ -159,48 +182,64 @@
       }
       this.bgSeg = seg.map((x) => x[0]);
       this.bgSeg[0] = 0;
+      this._palKey = -1;
     }
-    _bgIndexAt(t) {
+    // 시각 t의 배경 상태 — 시간만으로 정해진다(이동·내보내기 모두 같은 결과)
+    //   { seg: 배경 구간 번호, cur, prev(-1=없음), fade 0..1, local(i) = 그 배경이 보인 지 몇 초 }
+    bgStateAt(t) {
       const n = this.bgs.length;
-      if (n < 2) return n ? 0 : -1;
-      let i = 0;
-      while (i + 1 < this.bgSeg.length && t >= this.bgSeg[i + 1]) i++;
-      return i % n;
+      if (!n) return { seg: -1, cur: -1, prev: -1, fade: 1 };
+      if (n < 2) return { seg: 0, cur: 0, prev: -1, fade: 1, t0: 0, p0: 0 };
+      let j = 0;
+      while (j + 1 < this.bgSeg.length && t >= this.bgSeg[j + 1]) j++;
+      const t0 = this.bgSeg[j], fade = j > 0 ? clamp((t - t0) / BG_FADE, 0, 1) : 1;
+      const cur = j % n, prev = fade < 1 ? (j - 1) % n : -1;
+      return { seg: j, cur, prev: prev === cur ? -1 : prev, fade, t0, p0: j > 0 ? this.bgSeg[j - 1] : 0 };
+    }
+    // 지금 그려야 할 배경 영상과 그 영상 안의 시각 (내보내기에서 프레임을 미리 준비할 때)
+    bgVideosAt(t) {
+      const s = this.bgStateAt(t), out = [];
+      for (const [i, t0] of [[s.cur, s.t0], [s.prev, s.p0]]) {
+        const b = this.bgs[i];
+        if (i >= 0 && b && b.kind === 'video') out.push({ i, local: Math.max(0, t - (t0 || 0)) });
+      }
+      return out;
     }
     // 배경이 바뀔 때 빛의 색도 함께 옮겨 간다 (몇 단계로 나눠 — 빛 스프라이트를 프레임마다 새로 만들지 않게)
     _applyPalette(P) {
       this.setPalette(P);
       if (this.onPalette) this.onPalette(P);
     }
-    _updateBg(t, dt, jumped) {
-      const want = this._bgIndexAt(t);
-      if (want !== this.bgCur) {
-        if (jumped || this.bgCur < 0) { this.bgCur = want; this.bgPrev = -1; this.bgFade = 1; this._applyPalette(this.bgs[want].P); }
-        else { this.bgPrev = this.bgCur; this.bgCur = want; this.bgFade = 0; this._palStep = -1; }
+    _updateBg(t) {
+      const s = this.bgStateAt(t);
+      this.bgCur = s.cur; this.bgPrev = s.prev; this.bgFade = s.fade;
+      // 팔레트는 6단계로 나눠 옮긴다 (빛 스프라이트를 프레임마다 새로 만들지 않게)
+      const step = s.prev >= 0 ? Math.round(s.fade * 6) : 6, key = s.seg * 8 + step;
+      if (key !== this._palKey) {
+        this._palKey = key;
+        this._applyPalette(step >= 6 ? this.bgs[s.cur].P : mixPalette(this.bgs[s.prev].P, this.bgs[s.cur].P, step / 6));
       }
-      if (this.bgFade < 1) {
-        this.bgFade = Math.min(1, this.bgFade + dt / 1.8);
-        const step = Math.round(this.bgFade * 6);
-        if (step !== this._palStep && this.bgPrev >= 0) {
-          this._palStep = step;
-          this._applyPalette(step >= 6 ? this.bgs[this.bgCur].P : mixPalette(this.bgs[this.bgPrev].P, this.bgs[this.bgCur].P, step / 6));
-        }
-        if (this.bgFade >= 1) this.bgPrev = -1;
-      }
-      // 보이는 영상만 재생 (나머지는 멈춰 기기 부담을 줄임)
+      if (this.offline) return;
+      // 보이는 영상만 재생 (나머지는 멈춰 기기 부담을 줄임). 영상 안의 시각은 '그 배경이 보인 지 몇 초'(반복) — 내보낸 영상과 같게
+      const need = new Map(this.bgVideosAt(t).map((v) => [v.i, v.local]));
       this.bgs.forEach((b, i) => {
         if (b.kind !== 'video') return;
-        const on = this.playing && (i === this.bgCur || i === this.bgPrev);
-        if (on && b.el.paused) b.el.play().catch(() => {});
-        else if (!on && !b.el.paused) b.el.pause();
+        const on = need.has(i);
+        if (on) {
+          const d = b.el.duration || 0, want = d ? need.get(i) % d : 0;
+          if (d && Math.abs(b.el.currentTime - want) > (this.playing ? 0.35 : 0.06) && Math.abs(b.el.currentTime - want) < d - 0.35) b.el.currentTime = want;
+        }
+        if (on && this.playing && b.el.paused) b.el.play().catch(() => {});
+        else if ((!on || !this.playing) && !b.el.paused) b.el.pause();
       });
     }
     _drawBgItem(b, alpha, dyn) {
       const ctx = this.ctx, W = this.W, H = this.H;
-      let src = b.el;
+      let src = b.kind === 'video' && this.offline ? b.frame : b.el;
+      if (!src) return;
       if (this.layers.blur) {
         if (b.kind === 'image') src = b.blur;
-        else { b.small.getContext('2d').drawImage(b.el, 0, 0, b.small.width, b.small.height); src = b.small; }
+        else { b.small.getContext('2d').drawImage(src, 0, 0, b.small.width, b.small.height); src = b.small; }
       }
       const zoom = 1.05 + 0.03 * dyn + 0.012 * this.beatPulse;
       const sc = Math.max(W / b.w, H / b.h) * zoom;
@@ -246,15 +285,16 @@
 
     _spawn(x, y, n, o) {
       const cols = o.cols || [this.P.primary];
-      for (let i = 0; i < n && this.parts.length < 1500; i++) {
-        const a = o.angle != null ? o.angle + (Math.random() - 0.5) * (o.spread || TAU) : Math.random() * TAU;
-        const sp = lerp(o.vmin || 20, o.vmax || 120, Math.random());
+      const R = this.rand, cap = this.maxParts;
+      for (let i = 0; i < n && this.parts.length < cap; i++) {
+        const a = o.angle != null ? o.angle + (R() - 0.5) * (o.spread || TAU) : R() * TAU;
+        const sp = lerp(o.vmin || 20, o.vmax || 120, R());
         this.parts.push({
           x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0,
-          life: lerp(o.lmin || 0.8, o.lmax || 1.8, Math.random()),
-          size: lerp(o.smin || 6, o.smax || 16, Math.random()),
-          col: cols[(Math.random() * cols.length) | 0],
-          kind: o.kind || 'dot', seed: Math.random() * 10, a: o.alpha || 0.8,
+          life: lerp(o.lmin || 0.8, o.lmax || 1.8, R()),
+          size: lerp(o.smin || 6, o.smax || 16, R()),
+          col: cols[(R() * cols.length) | 0],
+          kind: o.kind || 'dot', seed: R() * 10, a: o.alpha || 0.8,
         });
       }
     }
@@ -308,12 +348,12 @@
       }
       while (p.kick < A.kick.length && A.kick[p.kick].t <= t) {
         const e = A.kick[p.kick++];
-        if (this.layers.rhythm) this.bumps.push({ x: this.W * (0.5 + (Math.random() - 0.5) * 0.5), born: t, amp: (8 + 26 * e.s) * (0.6 + 0.6 * this.dynS) });
+        if (this.layers.rhythm) this.bumps.push({ x: this.W * (0.5 + (this.rand() - 0.5) * 0.5), born: t, amp: (8 + 26 * e.s) * (0.6 + 0.6 * this.dynS) });
       }
       while (p.snare < A.snare.length && A.snare[p.snare].t <= t) {
         const e = A.snare[p.snare++];
         if (this.layers.rhythm && this.layers.particles) {
-          const a = Math.random() * TAU;
+          const a = this.rand() * TAU;
           const x = geo.cx + Math.cos(a) * geo.R, y = geo.cy + Math.sin(a) * geo.R;
           this._spawn(x, y, Math.round(6 + 12 * e.s * (0.5 + lv)), {
             angle: a, spread: 1.1, vmin: 160, vmax: 420, lmin: 0.25, lmax: 0.6, kind: 'spark', cols: [P.highlight, P.accent], alpha: 0.75,
@@ -323,7 +363,7 @@
       while (p.hat < A.hat.length && A.hat[p.hat].t <= t) {
         const e = A.hat[p.hat++];
         if (this.layers.rhythm && this.twinkles.length < 60) {
-          this.twinkles.push({ x: Math.random() * this.W, y: this.H * (0.06 + Math.random() * 0.6), born: t, s: e.s });
+          this.twinkles.push({ x: this.rand() * this.W, y: this.H * (0.06 + this.rand() * 0.6), born: t, s: e.s });
         }
       }
       while (p.note < A.notes.length && A.notes[p.note].t0 <= t) {
@@ -368,7 +408,7 @@
       if (A) this._events(t, geo);
 
       // 1. 배경
-      if (this.bgs.length) this._updateBg(t, dt, Math.abs(t - this.prevT) > 1);
+      if (this.bgs.length) this._updateBg(t);
       this.beatPulse *= Math.pow(0.02, dt);
       this.flash *= Math.pow(0.015, dt);
       this._drawBg(dyn);
@@ -696,9 +736,9 @@
     _ambient(dt, dyn, A) {
       // 늘 조금씩 떠다니는 빛 가루 (분위기)
       const rate = (A ? 2 + 10 * dyn : 3) * dt;
-      if (Math.random() < rate) {
+      if (this.rand() < rate) {
         const P = this.P;
-        this._spawn(Math.random() * this.W, this.H * (0.3 + Math.random() * 0.75), 1, {
+        this._spawn(this.rand() * this.W, this.H * (0.3 + this.rand() * 0.75), 1, {
           vmin: 4, vmax: 18, lmin: 3, lmax: 7, smin: 4, smax: 11, cols: P.glows, alpha: 0.45,
         });
       }

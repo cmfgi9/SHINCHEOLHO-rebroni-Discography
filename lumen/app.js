@@ -58,7 +58,11 @@
   }
 
   const player = new Player();
-  const vis = new MV.Visualizer($('#stage'));
+  // 터치 화면(휴대폰·태블릿)은 미리 보기를 가볍게 — 내보낸 영상은 기기와 상관없이 같은 품질
+  const LITE = matchMedia('(pointer: coarse)').matches;
+  // 영상 만들기: WebCodecs가 있으면 오프라인 렌더링, 없으면 예전 실시간 녹화
+  const CAN_EXPORT = typeof window.VideoEncoder === 'function' && typeof window.AudioEncoder === 'function';
+  const vis = new MV.Visualizer($('#stage'), { lite: LITE });
   const st = { A: null, name: '', key: '', lines: [], timed: false, pending: null, recorder: null, tap: null };
   const DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   if (DEV) window.__lumen = { player, vis, st }; // 개발 확인용 (localhost에서만)
@@ -89,7 +93,7 @@
   const isAudio = (f) => /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(f.name);
   const isImage = (f) => /^image\//.test(f.type);
   const isVideo = (f) => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v)$/i.test(f.name);
-  const isText = (f) => /\.(lrc|txt)$/i.test(f.name) || f.type === 'text/plain';
+  const isText = (f) => /\.(lrc|txt|srt|vtt)$/i.test(f.name) || f.type === 'text/plain';
 
   function routeFiles(files) {
     const list = [...files];
@@ -147,12 +151,13 @@
       img.src = src;
     });
   }
-  function loadVideoEl(src) {
+  function loadVideoEl(src, file) {
     return new Promise((res, rej) => {
       const v = document.createElement('video');
       v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
       v.setAttribute('playsinline', '');
       v.onerror = () => rej(new Error('video'));
+      // 원본 파일(내보내기에서 프레임을 정확히 읽을 때) — 개발용 주소는 그때 내려받는다
       v.onloadeddata = () => {
         // 팔레트는 앞부분 장면 하나에서 뽑는다
         v.onseeked = () => {
@@ -161,7 +166,7 @@
           c.width = v.videoWidth; c.height = v.videoHeight;
           c.getContext('2d').drawImage(v, 0, 0);
           v.currentTime = 0;
-          res({ el: v, kind: 'video', url: src, w: v.videoWidth, h: v.videoHeight, P: MV.extractPalette(c) });
+          res({ el: v, kind: 'video', url: src, file, w: v.videoWidth, h: v.videoHeight, P: MV.extractPalette(c) });
         };
         v.currentTime = Math.min(1, (v.duration || 2) * 0.2);
       };
@@ -178,7 +183,7 @@
       const isStr = typeof f === 'string';
       const src = isStr ? f : URL.createObjectURL(f);
       const video = isStr ? /\.(mp4|webm|mov|m4v)$/i.test(f) : isVideo(f);
-      try { items.push(await (video ? loadVideoEl(src) : loadImageEl(src))); }
+      try { items.push(await (video ? loadVideoEl(src, isStr ? null : f) : loadImageEl(src))); }
       catch (e) { console.warn('배경을 읽지 못했습니다', f.name || f, e); if (!isStr) URL.revokeObjectURL(src); }
     }
     if (!items.length) { alert('배경 파일을 읽지 못했습니다 (이미지 또는 MP4·WebM 영상).'); return; }
@@ -206,7 +211,7 @@
     const o = $('#fmtSel option[value="auto"]');
     if (o) o.textContent = `자동 (${f}) · Auto`;
     const rb = $('.tools [data-act="record"] .en');
-    if (rb) rb.textContent = 'Record ' + f;
+    if (rb) rb.textContent = (CAN_EXPORT ? 'Export ' : 'Record ') + f;
   }
   $('#fmtSel').addEventListener('change', (e) => { format = e.target.value; applyFormat(); });
   addEventListener('resize', () => { if (format === 'auto' && !vis.bgs.length) applyFormat(); });
@@ -240,13 +245,13 @@
     vis.setLyrics(st.A ? MV.buildLyrics(lines, st.A) : []);
     loadFontFor(lines.map((l) => l.text).join(''));
     $('#lyricsStatus').textContent = lines.length
-      ? `${lines.length}줄 · ${timed ? '시각 있음 (LRC)' : '노래 구절에 자동 배치 — 어긋나면 탭으로 맞추기'}`
+      ? `${lines.length}줄 · ${timed ? '시각 있음 (LRC·SRT)' : '노래 구절에 자동 배치 — 어긋나면 탭으로 맞추기'}`
       : '가사 없음 · No lyrics';
   }
 
   const dlg = $('#lyricsDlg');
   const lyrFile = document.createElement('input');
-  lyrFile.type = 'file'; lyrFile.accept = '.lrc,.txt,text/plain';
+  lyrFile.type = 'file'; lyrFile.accept = '.lrc,.srt,.vtt,.txt,text/plain';
   lyrFile.addEventListener('change', () => { if (lyrFile.files[0]) lyrFile.files[0].text().then((t) => { $('#lyricsText').value = t; }); lyrFile.value = ''; });
   dlg.addEventListener('click', (e) => {
     const b = e.target.closest('[data-l]');
@@ -329,7 +334,7 @@
     if (act === 'lyrics') { if (!$('#lyricsText').value && st.lines.length) $('#lyricsText').value = MV.toLRC(st.lines); dlg.showModal(); }
     if (act === 'image') $('#slotImage input').click();
     if (act === 'layers') { const p = $('#layersPop'); p.hidden = !p.hidden; b.classList.toggle('on', !p.hidden); }
-    if (act === 'record') startRecord();
+    if (act === 'record') (CAN_EXPORT ? startExport() : startRecord());
     if (act === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     if (act === 'new') { player.pause(); syncPlayBtn(); $('#hud').hidden = true; $('#intro').classList.remove('gone'); }
   });
@@ -372,7 +377,7 @@
   }
   let dragging = false;
   const seekAt = (e) => { const r = tl.getBoundingClientRect(); player.seek(((e.clientX - r.left) / r.width) * player.duration); };
-  tl.addEventListener('pointerdown', (e) => { if (st.recorder) return; dragging = true; tl.setPointerCapture(e.pointerId); seekAt(e); });
+  tl.addEventListener('pointerdown', (e) => { if (st.recorder || st.export) return; dragging = true; tl.setPointerCapture(e.pointerId); seekAt(e); });
   tl.addEventListener('pointermove', (e) => { if (dragging) seekAt(e); });
   tl.addEventListener('pointerup', () => { dragging = false; });
 
@@ -483,6 +488,201 @@
     }
   }
 
+  /* ---------- 영상 만들기 (오프라인 렌더링) ----------
+   * 실시간 녹화 대신 프레임을 한 장씩 그려 WebCodecs로 인코딩한다 (Lofi와 같은 방식).
+   * 기기 성능과 상관없이 끊김 없는 30fps, 화면이 꺼지거나 탭을 바꿔도 결과가 같다.
+   * 내보내기용 시각화를 따로 만들어 처음부터 1/30초씩 진행 — 효과는 씨앗 고정 난수라 미리 보기와 같은 모습.
+   * 배경 영상은 원본 파일을 Mediabunny로 순서대로 디코딩해 프레임을 넣는다. */
+  const MB_URL = '../visualizer/vendor/mediabunny.min.mjs';
+  const EXPORT_FPS = 30, ASR = 48000;
+  const yieldNow = (() => {
+    const ch = new MessageChannel(), q = [];
+    ch.port1.onmessage = () => { const r = q.shift(); r && r(); };
+    return () => new Promise((r) => { q.push(r); ch.port2.postMessage(0); });
+  })();
+
+  // 배경 영상 하나를 처음부터 순서대로 읽는 기구 (시각이 거꾸로 가면 처음부터 다시 — 반복 재생)
+  async function openVideoReader(mb, b, maxW) {
+    try {
+      const blob = b.file || (await (await fetch(b.url)).blob());
+      const input = new mb.Input({ source: new mb.BlobSource(blob), formats: mb.ALL_FORMATS });
+      const vt = await input.getPrimaryVideoTrack();
+      if (!vt || !(await vt.canDecode())) throw new Error('decode');
+      const vdur = Math.max(0.1, await vt.computeDuration());
+      const sc = Math.min(1, maxW / b.w), w = Math.round(b.w * sc), h = Math.round(b.h * sc);
+      const sink = new mb.CanvasSink(vt, { width: w, height: h, fit: 'fill', poolSize: 4 });
+      let it = sink.canvases(), cur = null, nxt = await it.next(), last = -1;
+      return {
+        async at(local) {
+          const tb = local % vdur;
+          if (tb < last) { while (!nxt.done) nxt = await it.next(); it = sink.canvases(); cur = null; nxt = await it.next(); }
+          last = tb;
+          while (!nxt.done && nxt.value.timestamp <= tb + 1e-3) { cur = nxt.value; nxt = await it.next(); }
+          if (!cur && !nxt.done) cur = nxt.value;
+          return cur ? cur.canvas : null;
+        },
+        async close() { try { await it.return?.(); } catch (e) { /* ignore */ } },
+      };
+    } catch (e) {
+      // 이 브라우저가 디코딩하지 못하는 영상: 지금 보이는 장면을 정지 배경으로
+      console.warn('[lumen] 배경 영상 디코딩 불가 — 정지 장면 사용', e);
+      const c = document.createElement('canvas');
+      c.width = b.w; c.height = b.h;
+      try { c.getContext('2d').drawImage(b.el, 0, 0); } catch (err) { /* ignore */ }
+      st.exportNote = '디코딩할 수 없는 배경 영상은 정지 장면으로 넣었어요 (MP4·H.264 권장).';
+      return { at: async () => c, close: async () => {} };
+    }
+  }
+
+  async function toAudio48k(buf) {
+    if (buf.sampleRate === ASR && buf.numberOfChannels === 2) return buf;
+    const oac = new OfflineAudioContext(2, Math.ceil(buf.duration * ASR), ASR);
+    const s = oac.createBufferSource();
+    s.buffer = buf; s.connect(oac.destination); s.start();
+    return oac.startRendering();
+  }
+
+  async function startExport() {
+    if (!st.A || st.export || st.tap) return;
+    const f = resolvedFormat(), [W, H] = FORMATS[f];
+    const base = `${st.name}-lumen-${f.replace(':', 'x')}`;
+    // PC Chrome·Edge: 저장 위치를 먼저 고르면 디스크에 바로 써서 메모리를 거의 쓰지 않는다 (클릭 직후에 열어야 허용됨)
+    let fileHandle = null;
+    if (typeof window.showSaveFilePicker === 'function') {
+      try { fileHandle = await window.showSaveFilePicker({ suggestedName: base.replace(/[\\/:*?"<>|]/g, '_') + '.mp4', types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }] }); }
+      catch (e) { return; } // 취소
+    }
+    player.pause(); syncPlayBtn();
+    const job = (st.export = { cancelled: false, failed: false });
+    st.exportNote = '';
+    const box = $('#exportBox'), bar = box.querySelector('.bar i'), txt = box.querySelector('.txt'), eta = box.querySelector('.eta');
+    const pv = box.querySelector('canvas'), pg = pv.getContext('2d');
+    pv.width = W > H ? 320 : Math.round((320 * W) / H); pv.height = W > H ? Math.round((320 * H) / W) : 320;
+    box.hidden = false; box.classList.remove('done');
+    $('#hud').hidden = true;
+    txt.textContent = '준비 중 · Preparing'; eta.textContent = ''; bar.style.width = '0%';
+    let wakeLock = null;
+    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) { /* ignore */ }
+
+    let output = null, readers = new Map();
+    try {
+      const mb = await import(MB_URL);
+      const A = st.A, fps = EXPORT_FPS, dur = A.duration;
+      const vb = Math.round((W * H >= 1920 * 1080 ? 10e6 : 8e6) * (LITE ? 0.8 : 1));
+      const vCodec = (await mb.canEncodeVideo('avc', { width: W, height: H, bitrate: vb })) ? 'avc'
+        : (await mb.canEncodeVideo('vp9', { width: W, height: H, bitrate: vb })) ? 'vp9' : null;
+      const aCodec = (await mb.canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: ASR, bitrate: 256e3 })) ? 'aac'
+        : (await mb.canEncodeAudio('opus', { numberOfChannels: 2, sampleRate: ASR, bitrate: 192e3 })) ? 'opus' : null;
+      if (!vCodec || !aCodec) throw new Error('이 브라우저는 영상 인코딩을 지원하지 않습니다 (Chrome·Edge 권장).');
+
+      // 내보내기용 시각화 (화면의 미리 보기와 같은 설정·배경·가사)
+      const cv = document.createElement('canvas');
+      const ov = new MV.Visualizer(cv, { offline: true });
+      ov.setFixedSize({ w: W, h: H });
+      ov.setScene(vis.getScene());
+      ov.setAnalysis(A);
+      ov.setBackgrounds(vis.bgs);
+      if (!vis.bgs.length) ov.setPalette(vis.P);
+      ov.setLyrics(MV.buildLyrics(st.lines, A));
+
+      let target, writable = null;
+      if (fileHandle) {
+        const fileStream = await fileHandle.createWritable();
+        // 취소·실패하면 만들다 만 파일을 확정하지 않고 버린다
+        writable = new WritableStream({
+          write: (chunk) => fileStream.write(chunk),
+          close: () => (job.cancelled || job.failed ? fileStream.abort() : fileStream.close()),
+          abort: (r) => fileStream.abort(r),
+        });
+        target = new mb.StreamTarget(writable, { chunked: true, chunkSize: 16 * 1024 * 1024 });
+      } else target = new mb.BufferTarget();
+      output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: fileHandle ? false : 'in-memory' }), target });
+      const vSource = new mb.CanvasSource(cv, { codec: vCodec, bitrate: vb, keyFrameInterval: 2 });
+      const aSource = new mb.AudioBufferSource({ codec: aCodec, bitrate: aCodec === 'aac' ? 256e3 : 192e3 });
+      output.addVideoTrack(vSource, { frameRate: fps });
+      output.addAudioTrack(aSource);
+      await output.start();
+
+      txt.textContent = '소리 준비 중 · Audio';
+      const ab = await toAudio48k(player.buffer);
+      const L = ab.getChannelData(0), R = ab.getChannelData(1);
+      let audioPos = 0;
+      const pushAudio = async (until) => { // 영상보다 조금 앞서 소리를 넣어 둔다 (5초 단위)
+        const end = Math.min(L.length, Math.ceil(until * ASR));
+        while (audioPos < end) {
+          const n = Math.min(ASR * 5, end - audioPos);
+          const chunk = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: ASR });
+          chunk.copyToChannel(L.subarray(audioPos, audioPos + n), 0);
+          chunk.copyToChannel(R.subarray(audioPos, audioPos + n), 1);
+          await aSource.add(chunk);
+          audioPos += n;
+        }
+      };
+
+      const total = Math.ceil(dur * fps), started = performance.now();
+      let lastUi = 0;
+      for (let fr = 0; fr < total && !job.cancelled; fr++) {
+        const t = fr / fps;
+        if (fr % (fps * 5) === 0) await pushAudio(t + 6);
+        // 이번 프레임에 보일 배경 영상의 프레임 준비
+        for (const v of ov.bgVideosAt(t)) {
+          const b = ov.bgs[v.i];
+          let r = readers.get(v.i);
+          if (!r) { r = await openVideoReader(mb, b, Math.max(W, H)); readers.set(v.i, r); }
+          b.frame = (await r.at(v.local)) || b.frame;
+        }
+        ov.frame(t, 1 / fps);
+        await vSource.add(t, 1 / fps);
+        const now = performance.now();
+        if (now - lastUi > 400) {
+          lastUi = now;
+          const el = (now - started) / 1000, speed = t / Math.max(0.001, el);
+          bar.style.width = ((fr / total) * 100).toFixed(1) + '%';
+          txt.textContent = `영상 만드는 중 · Rendering ${((fr / total) * 100).toFixed(0)}% · ${fmt(t)} / ${fmt(dur)}`;
+          eta.textContent = `속도 ×${speed.toFixed(1)} · 남은 시간 약 ${fmt((dur - t) / Math.max(0.05, speed))}`;
+          pg.drawImage(cv, 0, 0, pv.width, pv.height);
+          await yieldNow();
+        }
+      }
+      for (const r of readers.values()) await r.close();
+      readers.clear();
+      if (job.cancelled) {
+        await output.cancel();
+        txt.textContent = '취소했어요 · Cancelled';
+      } else {
+        await pushAudio(dur + 1);
+        txt.textContent = '마무리 중 · Finalizing';
+        await output.finalize();
+        const took = (performance.now() - started) / 1000;
+        if (fileHandle) txt.textContent = `완료! "${fileHandle.name}"로 저장했어요 · Saved`;
+        else {
+          const blob = new Blob([output.target.buffer], { type: 'video/mp4' });
+          download(blob, base + '.mp4');
+          txt.textContent = `완료! 내려받기를 시작했어요 · ${(blob.size / 1048576).toFixed(0)} MB`;
+        }
+        eta.textContent = `${W}×${H} ${fps}fps · ${vCodec === 'avc' ? 'H.264' : 'VP9'} · 걸린 시간 ${fmt(took)}` + (st.exportNote ? ' · ⚠ ' + st.exportNote : '');
+        bar.style.width = '100%';
+        pg.drawImage(cv, 0, 0, pv.width, pv.height);
+      }
+    } catch (e) {
+      console.error(e);
+      job.failed = true;
+      try { await output?.cancel(); } catch (err) { /* ignore */ }
+      txt.textContent = '영상을 만들지 못했어요 · ' + (e.message || e);
+    } finally {
+      for (const r of readers.values()) await r.close();
+      try { await wakeLock?.release(); } catch (e) { /* ignore */ }
+      st.export = null;
+      box.classList.add('done');
+    }
+  }
+  $('#exportBox').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.x === 'cancel' && st.export) st.export.cancelled = true;
+    if (b.dataset.x === 'close') { $('#exportBox').hidden = true; $('#hud').hidden = false; poke(); }
+  });
+
   function download(blob, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -500,7 +700,7 @@
     lastFrame = now;
     const t = player.time();
     vis.playing = player.playing;
-    vis.frame(t, dt);
+    if (!st.export) vis.frame(t, dt); // 영상을 만드는 동안은 미리 보기를 멈춰 속도를 낸다
     if (st.A && (tlTick++ & 3) === 0) {
       drawTimeline();
       $('#tNow').textContent = fmt(t);

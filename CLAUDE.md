@@ -30,7 +30,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/privacy.html` | **개인정보 처리방침** (시행일·변경 이력 포함) | `privacy.html` |
 | `/visualizer/` | **쇼츠 영상 제작 Visualizer** — 음원 + 9:16 배경(이미지/영상 슬라이드쇼) + 스펙트럼 → MP4 추출(1080p~4K). PWA | `visualizer/` |
 | `/lofi/` | **Lofi Visualizer** — 음원 플레이리스트 + 16:9 배경(이미지/반복 영상) + Lofi 효과 → 1~3시간 유튜브용 MP4 **오프라인 렌더링**, 유튜브 챕터 생성 | `lofi/` |
-| `/lumen/` | **빛의 악보 Lumen Score** — 음원을 브라우저에서 통째로 분석(멜로디·박·마디·구간·조성·가사 음절 정렬)해 음악 자체를 빛으로 그림: 멜로디 악보 리본, 화성 별자리, 박·킥·스네어, 구간 전환, 가사, **소수 우주**(소수 극좌표 나선: 6k±1 두 팔=태극 → 44나선 → 710빛줄기). 배경 이미지·영상(최대 10개, 영상 3개)은 곡의 구간마다 크로스페이드로 바뀌고 빛의 색도 따라감. 화면 비율 자동(첫 배경 모양)·16:9·9:16·1:1, 1080p 실시간 녹화 | `lumen/` |
+| `/lumen/` | **빛의 악보 Lumen Score** — 음원을 브라우저에서 통째로 분석(멜로디·박·마디·구간·조성·가사 음절 정렬)해 음악 자체를 빛으로 그림: 멜로디 악보 리본, 화성 별자리, 박·킥·스네어, 구간 전환, 가사, **소수 우주**(소수 극좌표 나선: 6k±1 두 팔=태극 → 44나선 → 710빛줄기). 배경 이미지·영상(최대 10개, 영상 3개)은 곡의 구간마다 크로스페이드로 바뀌고 빛의 색도 따라감. 화면 비율 자동(첫 배경 모양)·16:9·9:16·1:1, 1080p **오프라인 렌더링**으로 MP4 만들기, 가사 LRC·SRT·VTT·글 | `lumen/` |
 | `/meditate/` | **Meditate(명상)** — 자연의 소리 믹서(브라우저 합성), 생성형 앰비언트·스템 재조합·앨범 음원, 명상/슬립 타이머·벨, 가이드 명상, 호흡 가이드, 야간 모드, 프리셋·공유 링크, 캘린더 알림. PWA | `meditate/` |
 | `/rest/` | **Rest(쉼터)** — 5개 공간: 촛불의 방·소원의 뜰(풍등·기도·돌탑)·나를 찾는 명상·숲길 산책·푸른 바다(수영). 전체 화면 캔버스 + 브라우저 합성 사운드, 주소 `#candle`·`#wish`·`#self`·`#walk`·`#ocean` | `rest/` |
 | `/temple/` | **온라인 법당** — 여러 사람이 기본 캐릭터로 절 마당·대웅전·공양간을 거닐며 합장·절(108배)·범종·목탁·좌복·연등 달기, 불전 공양(공양미·초·향·꽃), 공양간 음식 받기·나눠 주기. 안내 스님·법사 스님·공양주 보살(NPC), 📿 수행 메뉴(예불 순서 따라 하기·1분 명상·오늘의 법구·발원 노트·오늘의 수행·소리 설정), 법당 나누기(방 20곳·주소 `?room=N`), 오늘의 흔적(다녀간 이웃·합계), 레브로니 앨범 배경 음악. 자유 채팅 없음(정해진 인사말만). 실시간 동기화는 Firebase **Realtime Database** + 익명 로그인. PWA | `temple/`, `database.rules.json` |
@@ -171,12 +171,20 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 ### 빛의 악보 Lumen Score (`lumen/`)
 - 빌드 없는 일반 스크립트(전역 `window.MV`), 순서: `analysis.js`(FFT·멜로디·박·구간·조성) → `palette.js`(배경 k-means 팔레트) → `lyrics.js`(LRC·자동 정렬) → `cosmos.js`(소수 우주) → `render.js`(`MV.Visualizer`, Canvas 2D) → `app.js`(플레이어·HUD·가사 창·녹화).
 - 분석은 메인 스레드에서 `MessageChannel`로 양보하며 진행(숨은 탭에서 `setTimeout` 1초 제한을 피하기 위함).
+- 분석 결과의 강약 격자(`fpsO`) 값: `dyn`·`energy`·`bass`(30~160Hz)·`treble`(4~12kHz)·`bright`(스펙트럼 무게중심, 곡 안 5~95% → 0~1)·`build`(절정·크게 세지는 구간 직전 최대 8초 0→1) + `drops[{t,s}]`. 새 효과는 이 값들을 쓴다(곡 전체를 미리 알므로 '미리 차오르는' 연출이 가능).
 - 소수 우주: 소수 p를 (r=p, θ=p rad)에 찍음. 표시 범위는 곡의 누적 활동량(에너지+음표)으로 36→320000까지 로그 확장. 2만 점 넘으면 `ImageData` 32비트 직접 쓰기.
 - 배경 목록 `vis.bgs`(`setBackgrounds`): 이미지는 흐린 사본을 미리, 영상(`<video muted loop>`)은 보이는 것만 재생하고 흐리게는 96px로 줄여 늘린다.
-  바뀌는 시각 `_planBgs()` = 구간 시작(배경이 더 많으면 긴 구간을 마디 경계에서 나눔), 인덱스는 시간만으로 정해진다(이동해도 같음). 팔레트는 6단계로 섞어 옮긴다(`mixPalette`).
+  바뀌는 시각 `_planBgs()` = 구간 시작(배경이 더 많으면 긴 구간을 마디 경계에서 나눔). 상태 `bgStateAt(t)`(지금·이전 배경, 1.8초 크로스페이드)는 **시간만으로** 정해지고,
+  영상 안의 시각 = '그 배경이 보인 지 몇 초'(반복, `bgVideosAt(t)`) — 미리 보기는 `<video>`를 그 시각으로 맞추고, 내보내기는 같은 시각의 프레임을 디코딩해 `b.frame`으로 넣는다. 팔레트는 6단계로 섞어 옮긴다(`mixPalette`).
   세로로 남는 그림은 위쪽(얼굴)을 보이게 `fy = 0.2`.
 - 화면 비율 `vis.setAspect()` — 미리 보기도 녹화 비율 그대로(캔버스 `object-fit: contain`). 자동 = 첫 배경 모양(없으면 화면 방향).
-- 녹화: `MediaRecorder` 1920×1080 / 1080×1920 / 1080×1080, 30fps → `../visualizer/vendor/mediabunny.min.mjs`로 재포장(길이 정보 채움).
+- **영상 만들기 = 오프라인 렌더링**(`startExport`): 내보내기용 `new MV.Visualizer(canvas, { offline: true })`를 따로 만들어 0초부터 1/30초씩 `frame()` →
+  Mediabunny `CanvasSource`/`AudioBufferSource`(48kHz)로 인코딩. PC Chrome·Edge는 `showSaveFilePicker` + `StreamTarget`(디스크에 바로), 그 밖은 메모리 버퍼 후 내려받기.
+  배경 영상은 원본 파일을 `CanvasSink.canvases()`로 순서대로 읽는다(디코딩 불가면 정지 장면). WebCodecs가 없는 브라우저만 예전 `MediaRecorder` 실시간 녹화.
+- **결정적 그리기 규칙**: 난수는 `vis.rand()`(씨앗 고정, `reset()`에서 초기화)만 쓴다 — `Math.random()` 금지. 시간에 따라 쌓이는 상태(입자·물리)는 괜찮지만
+  '처음부터 같은 간격으로 진행하면 같은 결과'여야 한다(화면 크기·기기·실시간 여부에 따라 달라지는 값 금지). 화면 구성은 `getScene()/setScene()`으로 내보내기에 옮긴다.
+- 터치 화면은 미리 보기 가벼운 모드(`lite`: DPR 1, 빛 가루 700개) — 내보낸 영상 품질과는 무관.
+- 가사: LRC·SRT·VTT(`MV.parseLRC`가 SRT 형식을 알아봄, SRT 끝 시각은 줄 끝으로 사용)·글만(노래 구절에 자동 배치).
 - 곡별 가사 localStorage `rebroni-lumen-lyrics`(키: `파일이름|길이초`, 최대 200곡). 개발용 `?audio=&bg=&lrc=`와 `window.__lumen`은 localhost에서만.
 - 글꼴: `../visualizer/fonts/fonts.css`(Gowun Batang) — 캔버스 글자라 `document.fonts.load()`로 쓸 글자를 미리 불러 둔다.
 - 캐시 버스팅: `lumen/index.html`의 `lumen.css?v=`와 각 `*.js?v=`.

@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=2" />
+  <link rel="stylesheet" href="lumen.css?v=3" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -34,8 +34,8 @@
         <em data-name>여러 장이면 곡의 구간마다 바뀌고, 빛의 색도 따라갑니다</em>
       </label>
       <label class="slot" id="slotLyrics">
-        <input type="file" accept=".lrc,.txt,text/plain" hidden />
-        <b>가사</b><span class="en">Lyrics · LRC / TXT · 선택</span>
+        <input type="file" accept=".lrc,.srt,.vtt,.txt,text/plain" hidden />
+        <b>가사</b><span class="en">Lyrics · LRC / SRT / TXT · 선택</span>
         <em data-name>나중에 붙여 넣어도 됩니다</em>
       </label>
     </div>
@@ -65,7 +65,7 @@
         <button data-act="lyrics">가사<span class="en">Lyrics</span></button>
         <button data-act="image">배경<span class="en">Image · Video</span></button>
         <button data-act="layers">표현<span class="en">Layers</span></button>
-        <button data-act="record">녹화<span class="en">Record</span></button>
+        <button data-act="record">영상 만들기<span class="en">Export</span></button>
         <button data-act="full">전체 화면<span class="en">Full</span></button>
         <button data-act="new">새 곡<span class="en">New</span></button>
       </div>
@@ -93,7 +93,7 @@
     <form method="dialog">
       <h2>가사 <span class="en">Lyrics</span></h2>
       <p class="hint">
-        LRC(<code>[01:23.45]가사</code>)는 시각 그대로, 글만 있으면 노래 구절에 자동으로 맞춥니다.
+        LRC(<code>[01:23.45]가사</code>)·SRT 자막은 시각 그대로, 글만 있으면 노래 구절에 자동으로 맞춥니다.
         더 정확히 하려면 <b>탭으로 맞추기</b> — 노래를 들으며 줄이 시작될 때마다 Space를 누르세요.
         <span class="en">Paste LRC or plain lines. Plain lines are placed on detected vocal phrases; use Tap-sync for precision.</span>
       </p>
@@ -116,13 +116,24 @@
   </div>
 
   <div id="recBadge" hidden><i></i> REC <span id="recTime">0:00</span> <button id="recStop">멈춤 · Stop</button></div>
+  <div id="exportBox" hidden>
+    <canvas></canvas>
+    <div class="bar"><i></i></div>
+    <p class="txt"></p>
+    <p class="eta"></p>
+    <p class="hint">창을 닫지 말고 기다려 주세요. 다른 탭으로 가도 계속 만들어요 · Keep this tab open</p>
+    <div class="row">
+      <button type="button" data-x="cancel">취소 · Cancel</button>
+      <button type="button" data-x="close">닫기 · Close</button>
+    </div>
+  </div>
   <div id="dropHint" hidden>여기에 놓기 · Drop files</div>
 
-  <script src="analysis.js?v=1"></script>
+  <script src="analysis.js?v=2"></script>
   <script src="palette.js?v=1"></script>
-  <script src="lyrics.js?v=1"></script>
+  <script src="lyrics.js?v=2"></script>
   <script src="cosmos.js?v=1"></script>
-  <script src="render.js?v=3"></script>
-  <script src="app.js?v=2"></script>
+  <script src="render.js?v=4"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

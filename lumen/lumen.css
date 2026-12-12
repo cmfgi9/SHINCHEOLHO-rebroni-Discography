@@ -125,6 +125,20 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 #recBadge i { width: 9px; height: 9px; border-radius: 50%; background: #e0484a; animation: blink 1s infinite; }
 #recBadge button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 3px 10px; cursor: pointer; }
 @keyframes blink { 50% { opacity: 0.25; } }
+#exportBox {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px));
+  padding: 20px; border-radius: 16px; background: rgba(8, 8, 12, 0.86); border: 1px solid var(--line);
+  backdrop-filter: blur(10px); text-align: center; font-variant-numeric: tabular-nums;
+}
+#exportBox canvas { display: block; margin: 0 auto 14px; max-width: 100%; border-radius: 8px; background: #000; }
+#exportBox .bar { height: 3px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden; }
+#exportBox .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
+#exportBox .txt { margin: 12px 0 2px; font-size: 14px; }
+#exportBox .eta, #exportBox .hint { margin: 4px 0; font-size: 12px; opacity: 0.7; }
+#exportBox .row { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+#exportBox button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px; }
+#exportBox [data-x="close"], #exportBox.done [data-x="cancel"], #exportBox.done .hint { display: none; }
+#exportBox.done [data-x="close"] { display: inline-block; }
 #dropHint {
   position: fixed; inset: 14px; display: grid; place-items: center; border: 2px dashed var(--accent);
   border-radius: 20px; background: rgba(0, 0, 0, 0.45); font: 500 22px var(--kr); pointer-events: none;
