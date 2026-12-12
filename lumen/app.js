@@ -348,9 +348,10 @@
    * 그림 층만 바꾸고, 공감각·밝은 곳 피하기·배경 흐리게(스타일)는 그대로 둔다. 고른 구성은 이 기기에 기억(rebroni-lumen-scene). */
   const SCENE_KEY = 'rebroni-lumen-scene';
   const PRESETS = {
-    cosmos: { cosmos: true, ring: false, nebula: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true },
-    nebula: { cosmos: false, ring: false, nebula: true, melody: true, harmony: false, rhythm: true, lyrics: true, particles: true },
-    archive: { cosmos: false, ring: true, nebula: false, melody: false, harmony: false, rhythm: false, lyrics: true, particles: false },
+    cosmos: { cosmos: true, ring: false, nebula: false, fluid: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true },
+    nebula: { cosmos: false, ring: false, nebula: true, fluid: false, melody: true, harmony: false, rhythm: true, lyrics: true, particles: true },
+    fluid: { cosmos: false, ring: false, nebula: false, fluid: true, melody: true, harmony: false, rhythm: false, lyrics: true, particles: false },
+    archive: { cosmos: false, ring: true, nebula: false, fluid: false, melody: false, harmony: false, rhythm: false, lyrics: true, particles: false },
   };
   function matchPreset() {
     for (const [name, p] of Object.entries(PRESETS)) if (Object.keys(p).every((k) => vis.layers[k] === p[k])) return name;
@@ -373,6 +374,9 @@
     const saved = JSON.parse(localStorage.getItem(SCENE_KEY));
     if (saved && saved.layers) for (const k in vis.layers) if (typeof saved.layers[k] === 'boolean') vis.layers[k] = saved.layers[k];
   } catch (e) { /* 처음 */ }
+  if (!MV.Fluid.supported()) { // WebGL2를 못 쓰는 기기: 유체 자리에 성운
+    for (const el of document.querySelectorAll('[data-fluid-note]')) el.textContent = '이 기기는 성운으로 대신 · Nebula fallback';
+  }
   syncLayerUI();
   $('#presetRow').addEventListener('click', (e) => { const b = e.target.closest('[data-preset]'); if (b) applyPreset(b.dataset.preset); });
   $('#layersPop').addEventListener('change', (e) => {
@@ -663,7 +667,7 @@
     let wakeLock = null;
     try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) { /* ignore */ }
 
-    let output = null, readers = new Map();
+    let output = null, readers = new Map(), expVis = null;
     try {
       const mb = await import(MB_URL);
       const A = st.A, fps = EXPORT_FPS, dur = A.duration;
@@ -676,7 +680,7 @@
 
       // 내보내기용 시각화 (화면의 미리 보기와 같은 설정·배경·가사)
       const cv = document.createElement('canvas');
-      const ov = new MV.Visualizer(cv, { offline: true });
+      const ov = (expVis = new MV.Visualizer(cv, { offline: true }));
       ov.setFixedSize({ w: W, h: H });
       ov.setScene(vis.getScene());
       ov.setAnalysis(A);
@@ -745,6 +749,7 @@
         }
       }
       for (const r of readers.values()) await r.close();
+      if (expVis) expVis.dispose(); // 유체 WebGL 컨텍스트 정리
       readers.clear();
       if (job.cancelled) {
         await output.cancel();
