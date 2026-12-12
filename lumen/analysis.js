@@ -131,9 +131,11 @@
     const rms = new Float32Array(n1), flux = new Float32Array(n1);
     const fLow = new Float32Array(n1), fSn = new Float32Array(n1), fHi = new Float32Array(n1);
     const cent = new Float32Array(n1);
+    const eLo = new Float32Array(n1), eHi = new Float32Array(n1); // 저음(30~160Hz)·고음(4~12kHz) 세기
     const re1 = new Float64Array(N1), im1 = new Float64Array(N1);
     let prev = new Float32Array(half1), cur = new Float32Array(half1);
     const b1 = (hz) => Math.max(1, Math.round(hz / bw1));
+    const H0 = b1(4000), H1b = Math.min(half1 - 1, b1(12000));
     const L0 = b1(30), L1 = b1(160), S0 = b1(1200), S1 = b1(5000), Q0 = b1(6500), Q1 = b1(10500), TOP = b1(10000);
     for (let i = 0; i < n1; i++) {
       const off = i * H1;
@@ -160,6 +162,8 @@
         }
         cs += k * m;
         ms += m;
+        if (k >= L0 && k <= L1) eLo[i] += m;
+        else if (k >= H0 && k <= H1b) eHi[i] += m;
       }
       if (i > 0) { flux[i] = fl; fLow[i] = lo; fSn[i] = sn; fHi[i] = hi; }
       cent[i] = ms > 0 ? (cs / ms) * bw1 : 0;
@@ -516,15 +520,63 @@
     let pLo2 = ms.length ? percentile(ms, 0.04) - 2 : 55, pHi2 = ms.length ? percentile(ms, 0.96) + 2 : 79;
     if (pHi2 - pLo2 < 12) { const c = (pHi2 + pLo2) / 2; pLo2 = c - 6; pHi2 = c + 6; }
 
+    /* 결 (Step 0): 저음·고음 세기, 소리의 밝기(음색), 절정 직전 차오름 — 모두 강약 격자(fpsO) 위 0~1 */
+    const bass = envelope(norm(eLo, 0.97), fpsO, 0.015, 0.18);
+    const treble = envelope(norm(eHi, 0.97), fpsO, 0.01, 0.12);
+    const bright = timbre(cent, dynRaw, fpsO);
+    const { build, drops } = buildCurve(sections, duration, fpsO, offO, n1);
+
     prog(1, '완료 · Done');
     return {
       duration, fpsO, offO, fpsP, offP,
-      dyn, dynRaw, energy, flux: env, cent,
+      dyn, dynRaw, energy, flux: env, cent, bass, treble, bright, build, drops,
       pitch, conf, chroma, notes, phrases, key,
       bpm, beats, downbeat, kick, snare, hat, sections, overview,
       pitchRange: [pLo2, pHi2],
     };
   };
+
+  // 곡 전체 기준으로 0~1 (상위 q 백분위 = 1)
+  function norm(arr, q) {
+    const ref = percentile(arr, q) || 1, out = new Float32Array(arr.length);
+    for (let i = 0; i < arr.length; i++) out[i] = Math.min(1, arr[i] / ref);
+    return out;
+  }
+  // 빠르게 오르고 천천히 내려오는 포락선 (초 단위)
+  function envelope(arr, fps, att, rel) {
+    const a = Math.exp(-1 / (att * fps)), r = Math.exp(-1 / (rel * fps)), out = new Float32Array(arr.length);
+    let y = 0;
+    for (let i = 0; i < arr.length; i++) { const v = arr[i]; y = v > y ? a * y + (1 - a) * v : r * y + (1 - r) * v; out[i] = y; }
+    return out;
+  }
+  // 소리의 밝기: 스펙트럼 무게중심을 로그 눈금으로, 곡 안에서 5~95% → 0~1. 조용한 틈은 앞의 값을 유지, 0.35초로 부드럽게
+  function timbre(cent, dynRaw, fps) {
+    const n = cent.length, lg = new Float32Array(n);
+    for (let i = 0; i < n; i++) lg[i] = Math.log2(Math.max(60, cent[i]));
+    const voiced = lg.filter((_, i) => dynRaw[i] > 0.15);
+    const lo = percentile(voiced.length ? voiced : lg, 0.05), hi = percentile(voiced.length ? voiced : lg, 0.95);
+    const out = new Float32Array(n), k = 1 - Math.exp(-1 / (0.35 * fps));
+    let y = 0.5;
+    for (let i = 0; i < n; i++) {
+      if (dynRaw[i] > 0.15) y += (clamp01((lg[i] - lo) / (hi - lo + 1e-6)) - y) * k;
+      out[i] = y;
+    }
+    return out;
+  }
+  // 절정 직전 차오름: 절정 구간이거나 앞 구간보다 크게 세지는 구간이 시작하기 전 최대 8초 동안 0→1 (시작하는 순간 = drop)
+  function buildCurve(sections, duration, fps, off, n) {
+    const build = new Float32Array(n), drops = [];
+    for (let i = 1; i < sections.length; i++) {
+      const s = sections[i], p = sections[i - 1];
+      if (!(s.climax || s.level - p.level > 0.25)) continue;
+      const lead = Math.min(8, (s.t0 - p.t0) * 0.6);
+      if (lead < 1.5) continue;
+      drops.push({ t: s.t0, s: s.climax ? 1 : clamp01(0.5 + s.level - p.level) });
+      const a = Math.max(0, Math.round((s.t0 - lead - off) * fps)), b = Math.min(n, Math.round((s.t0 - off) * fps));
+      for (let k = a; k < b; k++) { const x = (k - a) / Math.max(1, b - a); build[k] = Math.max(build[k], x * x); }
+    }
+    return { build, drops };
+  }
 
   function meanChroma(chroma, a, b) {
     const out = new Float32Array(12);

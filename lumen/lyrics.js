@@ -9,7 +9,26 @@
   'use strict';
   const MV = (window.MV = window.MV || {});
 
+  // SRT·VTT 자막: "00:00:12,500 --> 00:00:15,000" 다음 줄들이 한 소절 (여러 줄이면 띄어 씀). 끝 시각은 다음 줄 전 여백으로 둔다.
+  const CUE = /(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})\s*-->\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/;
+  const secs = (h, m, s, ms) => (+h || 0) * 3600 + +m * 60 + +s + +(ms + '00').slice(0, 3) / 1000;
+  MV.parseSRT = function (text) {
+    const lines = [];
+    const blocks = text.replace(/^﻿/, '').split(/\r?\n\s*\r?\n/);
+    for (const b of blocks) {
+      const rows = b.split(/\r?\n/);
+      const k = rows.findIndex((r) => CUE.test(r));
+      if (k < 0) continue;
+      const m = rows[k].match(CUE);
+      const body = rows.slice(k + 1).map((r) => r.replace(/<[^>]*>/g, '').replace(/\{[^}]*\}/g, '').trim()).filter(Boolean).join(' ');
+      if (body) lines.push({ t: secs(m[1], m[2], m[3], m[4]), end: secs(m[5], m[6], m[7], m[8]), text: body });
+    }
+    return { timed: true, lines: lines.sort((a, b) => a.t - b.t) };
+  };
+  MV.isSRT = (text) => CUE.test(text);
+
   MV.parseLRC = function (text) {
+    if (MV.isSRT(text)) return MV.parseSRT(text);
     const out = [];
     let timed = false;
     for (const raw of text.split(/\r?\n/)) {
@@ -71,6 +90,7 @@
         if (ph.t0 < next - 0.1 && ph.t1 > L.t) end = Math.max(end, Math.min(ph.t1, next - 0.05));
       }
       if (end - L.t < 1) end = Math.min(next - 0.05, L.t + Math.max(1.5, Math.min(6, (next - L.t) * 0.85)));
+      if (L.end > L.t + 0.3) end = Math.min(L.end, next - 0.05); // SRT는 끝 시각이 적혀 있음
       const chars = [...L.text];
       const idx = [];
       chars.forEach((c, k) => { if (c.trim() !== '') idx.push(k); });
