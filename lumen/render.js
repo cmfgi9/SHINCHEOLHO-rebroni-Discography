@@ -73,7 +73,7 @@
       this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
-      this.layers = { cosmos: true, ring: false, nebula: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true };
+      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true };
       this.cosmos = new MV.PrimeCosmos();
       this.ring = new MV.SoundRing();
       this.P = MV.defaultPalette();
@@ -96,6 +96,7 @@
       this.dynS = 0.15;
       this.parts = [];
       this.nebula = new MV.Nebula();
+      this.fluid = null; // 빛의 유체(WebGL) — 처음 켤 때 만든다
       this.gestures = [];      // 기록한 손짓 [{t,u,v,k}] — 곡 시각 기준, 내보내기에서도 그대로 재생
       this.liveTouches = null; // 지금 누르고 있는 손짓(기록하지 않을 때, 미리 보기만)
       this.touchesPx = [];
@@ -111,6 +112,7 @@
       this.dynS = 0.15;
       this.parts.length = 0;
       this.nebula.reset(this.lite ? 600 : 1800);
+      if (this.fluid) this.fluid.reset();
       this.rings = [];
       this.bumps = [];
       this.twinkles = [];
@@ -153,6 +155,7 @@
     getScene() { return { layers: { ...this.layers }, preset: this.preset }; }
     setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; }
     setAspect(a) { this.aspect = a || 0; this.resize(); }
+    dispose() { if (this.fluid) this.fluid.dispose(); this.fluid = null; }
 
     setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this._planBgs(); }
     setPalette(P) { this.P = P; this.sprites.clear(); this._syn = new Map(); }
@@ -526,7 +529,15 @@
       this.ctx.globalCompositeOperation = 'lighter';
       const rayTarget = A && (climax || secLevel > 0.78) ? 1 : 0;
       this.rayI += (rayTarget - this.rayI) * Math.min(1, dt * 0.8);
-      if (A && this.layers.nebula) {
+      // 빛의 유체: 이 기기에서 WebGL을 못 쓰면 성운으로 대신
+      let nebOn = this.layers.nebula;
+      if (A && this.layers.fluid) {
+        if (!this.fluid) this.fluid = new MV.Fluid(this.lite);
+        this.fluid.update(this, t, dt, A, s, geo, this.touchesPx);
+        if (this.fluid.ok) this.fluid.draw(this, this.preset === 'fluid' ? 1.7 : 0.8);
+        else nebOn = true;
+      }
+      if (A && nebOn) {
         const NS = Math.min(W, H) * 0.62;
         this.nebula.update(t, dt, A, s, this.touchesPx.map((g) => ({ x: (g.x - geo.cx) / NS, y: (g.y - geo.cy) / NS, kind: g.kind, s: g.s, age: g.age })));
         this.nebula.draw(this, geo);
