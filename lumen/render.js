@@ -60,7 +60,7 @@
       this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
-      this.layers = { cosmos: true, ring: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false };
+      this.layers = { cosmos: true, ring: false, nebula: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false };
       this.cosmos = new MV.PrimeCosmos();
       this.ring = new MV.SoundRing();
       this.P = MV.defaultPalette();
@@ -82,6 +82,10 @@
       this.rot = 0;
       this.dynS = 0.15;
       this.parts = [];
+      this.nebula = new MV.Nebula();
+      this.gestures = [];      // 기록한 손짓 [{t,u,v,k}] — 곡 시각 기준, 내보내기에서도 그대로 재생
+      this.liveTouches = null; // 지금 누르고 있는 손짓(기록하지 않을 때, 미리 보기만)
+      this.touchesPx = [];
       this.reset();
       this.resize();
       if (!this.offline) addEventListener('resize', () => this.resize());
@@ -92,6 +96,7 @@
       this.clock = 0;
       this.dynS = 0.15;
       this.parts.length = 0;
+      this.nebula.reset(this.lite ? 600 : 1800);
       this.rings = [];
       this.bumps = [];
       this.twinkles = [];
@@ -406,6 +411,9 @@
         playX: W * 0.4, pps: W / 9.5, u: clamp(Math.min(W, H) / 800, 0.6, 1.6),
         Y: (m) => H * 0.64 - ((m - lo) / (hi - lo)) * H * 0.46,
       };
+      // 손짓: 기록된 것(곡 시각) + 지금 누르는 것
+      const tu = (this.gestures.length ? MV.gestureAt(this.gestures, t) : []).concat(this.liveTouches || []);
+      this.touchesPx = tu.map((g) => ({ x: g.u * W, y: g.v * H, kind: g.kind, s: g.s, age: g.age || 0 }));
       if (A) this._events(t, geo);
 
       // 1. 배경
@@ -421,6 +429,11 @@
       ctx.globalCompositeOperation = 'lighter';
       const rayTarget = A && (climax || secLevel > 0.78) ? 1 : 0;
       this.rayI += (rayTarget - this.rayI) * Math.min(1, dt * 0.8);
+      if (A && this.layers.nebula) {
+        const NS = Math.min(W, H) * 0.62;
+        this.nebula.update(t, dt, A, s, this.touchesPx.map((g) => ({ x: (g.x - geo.cx) / NS, y: (g.y - geo.cy) / NS, kind: g.kind, s: g.s, age: g.age })));
+        this.nebula.draw(this, geo);
+      }
       if (A && this.layers.cosmos) this.cosmos.draw(this, t, dt, geo, s, dyn);
       if (A && this.layers.ring) this.ring.draw(this, t, geo, dyn);
       if (this.rayI > 0.01) this._drawRays(geo, dyn);
@@ -762,6 +775,11 @@
           else if (style === 'dust') p.vy -= 9 * dt;
           else p.vy += 3 * dt;
         }
+        for (const g of this.touchesPx) { // 손짓: 끌어당김 / 밀어냄
+          const tx = g.x - p.x, ty = g.y - p.y, d = Math.sqrt(tx * tx + ty * ty) + 20;
+          const f = (g.kind === 'pull' ? 1 : -1.6) * g.s * Math.min(1500, 4e6 / (d * d)); // px/s²
+          p.vx += (tx / d) * f * dt; p.vy += (ty / d) * f * dt;
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         this.parts[w++] = p;
@@ -851,6 +869,13 @@
       let fs = clamp(W * 0.03, 18, 54);
       const li = lb(L, t + 0.35, 't') - 1;
       const baseY = H * 0.81;
+      // 숨 쉬는 자간: 박마다 글자 사이가 아주 조금 벌어졌다 돌아온다 (강박은 조금 더)
+      let breath = 0;
+      if (this.A) {
+        const bi = lb(this.A.beats, t + 1e-6) - 1;
+        if (bi >= 0) breath = Math.exp(-(t - this.A.beats[bi]) * 3.2) * (this.A.downbeat[bi] ? 1 : 0.55);
+      }
+      this._breath = breath * (0.5 + 0.5 * dyn);
       for (let k = Math.max(0, li - 1); k <= li; k++) {
         const line = L[k];
         const ds = this._dissolveAt(k);
@@ -876,7 +901,8 @@
     _drawLine(line, k, cx, cy, fs, t, d, appear, dyn) {
       const ctx = this.ctx, P = this.P;
       const lay = this._layout(line, fs);
-      const x0 = cx - lay.total / 2;
+      const sp = fs * 0.045 * (this._breath || 0), nCh = line.chars.length;
+      const x0 = cx - (lay.total + sp * (nCh - 1)) / 2;
       ctx.font = `500 ${fs}px ${FONT_KR}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
@@ -885,7 +911,7 @@
         if (this.layers.particles) {
           line.chars.forEach((c, j) => {
             if (c.ch.trim() === '') return;
-            this._spawn(x0 + lay.xs[j] + lay.ws[j] / 2, cy, 5, {
+            this._spawn(x0 + lay.xs[j] + j * sp + lay.ws[j] / 2, cy, 5, {
               angle: -Math.PI / 2, spread: 2.2, vmin: 15, vmax: 90, lmin: 1, lmax: 2.4, smin: 5, smax: 13,
               cols: [P.highlight, P.primary, P.accent], alpha: 0.7,
             });
@@ -895,7 +921,7 @@
       for (let j = 0; j < line.chars.length; j++) {
         const c = line.chars[j];
         if (c.ch.trim() === '') continue;
-        const w = lay.ws[j], x = x0 + lay.xs[j];
+        const w = lay.ws[j], x = x0 + lay.xs[j] + j * sp;
         const since = t - c.t;
         let a, sc = 1, glow, dy = 0, col;
         if (since < 0) { a = 0.34 * appear; col = P.highlight; glow = 0; }

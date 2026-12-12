@@ -136,6 +136,16 @@
         }
       }
       const half = S / 2;
+      // 손짓: 손끝 가까운 점일수록 끌려가거나(누르고 있기) 밀려난다(톡) — 빛의 우주가 휘어진다
+      const T = (vis.touchesPx || []).map((g) => ({ x: g.x - cx, y: g.y - cy, w: g.kind === 'pull' ? 0.5 * g.s : -0.4 * g.s })), nT = T.length;
+      const sig = 2 * (R * 0.3) ** 2;
+      const bend = (sx, sy) => {
+        for (let q = 0; q < nT; q++) {
+          const g = T[q], dx = g.x - sx, dy = g.y - sy, w = Math.exp(-(dx * dx + dy * dy) / sig) * g.w;
+          sx += dx * w; sy += dy * w;
+        }
+        return [sx, sy];
+      };
       for (let i = 0; i < count; i++) {
         const c = cls[i];
         if (c === 2) continue;
@@ -145,14 +155,16 @@
         const y2 = y * ct - z * st, z2 = y * st + z * ct, k = cam / (cam + z2);
         const b = rn < 0.33 ? 0 : rn < 0.7 ? 1 : 2;
         const q = sz[b] * k;
+        let sx = x * k, sy = y2 * k;
+        if (nT) [sx, sy] = bend(sx, sy);
         if (few) {
           const g = q * 4.5;
           ctx.globalAlpha = clamp(base * alphaB[b] * 1.3, 0, 1);
-          ctx.drawImage(c === 0 ? sprY : sprN, cx + x * k - g / 2, cy + y2 * k - g / 2, g, g);
+          ctx.drawImage(c === 0 ? sprY : sprN, cx + sx - g / 2, cy + sy - g / 2, g, g);
           continue;
         }
         const qd = Math.max(1, Math.min(4, Math.round(q * dpr)));
-        const X0 = Math.round((x * k + half) * dpr - qd / 2), Y0 = Math.round((y2 * k + half) * dpr - qd / 2);
+        const X0 = Math.round((sx + half) * dpr - qd / 2), Y0 = Math.round((sy + half) * dpr - qd / 2);
         if (X0 < 0 || Y0 < 0 || X0 + qd >= Sd || Y0 + qd >= Sd) continue;
         const v = packed[c * 3 + b];
         for (let yy = 0; yy < qd; yy++) {
@@ -183,7 +195,9 @@
         const y2 = y * ct - z * st, z2 = y * st + z * ct, k = cam / (cam + z2);
         const fz = u * (5 + 14 * dyn) * (0.4 + 0.6 * fresh) * k;
         ctx.globalAlpha = (0.25 + 0.6 * fresh) * (0.5 + 0.6 * dyn);
-        ctx.drawImage(vis._sprite(flareCol), cx + x * k - fz / 2, cy + y2 * k - fz / 2, fz, fz);
+        let sx = x * k, sy = y2 * k;
+        if (nT) [sx, sy] = bend(sx, sy);
+        ctx.drawImage(vis._sprite(flareCol), cx + sx - fz / 2, cy + sy - fz / 2, fz, fz);
       }
       ctx.globalAlpha = 1;
 

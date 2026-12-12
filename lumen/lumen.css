@@ -118,6 +118,16 @@ dialog button.primary { border-color: var(--accent); }
 #tapBar p { margin: 10px 0 0; font-size: 12.5px; opacity: 0.75; }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11.5px; }
 
+#gestBadge {
+  position: fixed; left: 50%; top: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); font-size: 13px; font-variant-numeric: tabular-nums;
+}
+#gestBadge i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: blink 1s infinite; }
+#gestBadge .en { display: inline; opacity: 0.7; }
+#gestBadge button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 3px 10px; cursor: pointer; font: inherit; }
+.pop .gest-hint { margin: 8px 0 6px; font-size: 12px; opacity: 0.75; line-height: 1.5; }
+.pop #gestClear { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+.pop #gestClear:disabled { opacity: 0.4; cursor: default; }
 #recBadge {
   position: fixed; right: 20px; top: 18px; display: flex; align-items: center; gap: 8px;
   padding: 7px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); font-size: 13px; font-variant-numeric: tabular-nums;
