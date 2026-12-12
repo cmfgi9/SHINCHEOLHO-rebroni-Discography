@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=3" />
+  <link rel="stylesheet" href="lumen.css?v=4" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -66,6 +66,7 @@
         <button data-act="image">배경<span class="en">Image · Video</span></button>
         <button data-act="layers">표현<span class="en">Layers</span></button>
         <button data-act="record">영상 만들기<span class="en">Export</span></button>
+        <button data-act="poster">지문 카드<span class="en">Poster</span></button>
         <button data-act="full">전체 화면<span class="en">Full</span></button>
         <button data-act="new">새 곡<span class="en">New</span></button>
       </div>
@@ -80,6 +81,7 @@
         </select>
       </label>
       <label><input type="checkbox" data-layer="cosmos" checked /> 소수 우주 <span class="en">Prime Cosmos</span></label>
+      <label><input type="checkbox" data-layer="ring" /> 나이테 <span class="en">Sound Ring</span></label>
       <label><input type="checkbox" data-layer="melody" checked /> 멜로디 <span class="en">Melody</span></label>
       <label><input type="checkbox" data-layer="harmony" checked /> 화성 별자리 <span class="en">Harmony</span></label>
       <label><input type="checkbox" data-layer="rhythm" checked /> 박·타격 <span class="en">Rhythm</span></label>
@@ -110,6 +112,27 @@
     </form>
   </dialog>
 
+  <dialog id="posterDlg">
+    <form method="dialog">
+      <h2>사운드 지문 카드 <span class="en">Sound Fingerprint</span></h2>
+      <p class="hint">이 곡이 남긴 무늬를 한 장의 카드로. 이미지는 이 기기에서만 만들어집니다. <span class="en">A poster of the pattern this song made.</span></p>
+      <div class="pv"><canvas id="pv916"></canvas><canvas id="pv11"></canvas></div>
+      <div class="opts">
+        <label><input type="radio" name="pk" value="ring" checked /> 나이테 <span class="en">Sound Ring</span></label>
+        <label><input type="radio" name="pk" value="cosmos" /> 소수 우주 <span class="en">Prime Cosmos</span></label>
+      </div>
+      <label class="field">곡 제목 <span class="en">Title</span><input id="pTitle" maxlength="60" /></label>
+      <label class="field">가사 한 줄 <span class="en">Lyric · 절정 구간에서 자동</span><input id="pLyric" maxlength="80" /></label>
+      <div class="row">
+        <button type="button" data-p="916" class="primary">9:16 저장</button>
+        <button type="button" data-p="11" class="primary">1:1 저장</button>
+        <button type="button" data-p="share" hidden>공유 · Share</button>
+        <button value="close">닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="posterToast" hidden><span>곡이 남긴 무늬를 카드로 · Sound fingerprint</span><button type="button">지문 카드 만들기</button></div>
+
   <div id="tapBar" hidden>
     <div class="tap-now"><span>다음 줄 · Next</span><b id="tapLine"></b></div>
     <p>줄이 시작될 때 <kbd>Space</kbd> 또는 화면 누르기 · <kbd>Backspace</kbd> 한 줄 되돌리기 · <kbd>Esc</kbd> 취소</p>
@@ -132,8 +155,9 @@
   <script src="analysis.js?v=2"></script>
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=2"></script>
-  <script src="cosmos.js?v=1"></script>
-  <script src="render.js?v=4"></script>
-  <script src="app.js?v=3"></script>
+  <script src="cosmos.js?v=2"></script>
+  <script src="ring.js?v=1"></script>
+  <script src="render.js?v=5"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

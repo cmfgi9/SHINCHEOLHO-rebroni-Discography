@@ -324,6 +324,7 @@
     syncPlayBtn();
     if (st.tap) finishTap();
     if (st.recorder) stopRecord();
+    else if (!st.tap) offerPoster(); // 곡이 끝나면 지문 카드를 권한다
   };
   $('#btnPlay').addEventListener('click', toggle);
 
@@ -335,6 +336,7 @@
     if (act === 'image') $('#slotImage input').click();
     if (act === 'layers') { const p = $('#layersPop'); p.hidden = !p.hidden; b.classList.toggle('on', !p.hidden); }
     if (act === 'record') (CAN_EXPORT ? startExport() : startRecord());
+    if (act === 'poster') openPoster();
     if (act === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     if (act === 'new') { player.pause(); syncPlayBtn(); $('#hud').hidden = true; $('#intro').classList.remove('gone'); }
   });
@@ -391,7 +393,7 @@
   addEventListener('pointermove', poke);
 
   addEventListener('keydown', (e) => {
-    if (dlg.open || e.target.matches('textarea, input')) return;
+    if (dlg.open || posterDlg.open || e.target.matches('textarea, input')) return;
     if (st.tap) {
       if (e.code === 'Space') { e.preventDefault(); tapMark(); }
       else if (e.code === 'Backspace') {
@@ -691,6 +693,159 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  /* ---------- 사운드 지문 카드 (포스터 PNG) ----------
+   * 나이테 또는 '소수가 열린 순간의 음색'으로 물든 소수 우주 + 곡 제목 + 가사 한 줄 + 날짜.
+   * 9:16(스토리)·1:1(피드) 두 장. 서버로 보내지 않고 이 기기에서 그려 내려받거나 공유한다. */
+  const POSTER = { '9:16': [1080, 1920], '1:1': [1080, 1080] };
+  const FONT_T = '"Gowun Batang","Noto Serif KR","Batang",serif';
+  const FONT_L = '"Cormorant Garamond",Georgia,serif';
+  const posterDlg = $('#posterDlg');
+
+  // 가사 한 줄 자동: 절정 구간에서 처음 시작하는 줄 → 없으면 가장 자주 나오는 줄(후렴) → 첫 줄
+  function pickLyric() {
+    const L = st.lines, A = st.A;
+    if (!L.length || !A) return '';
+    const top = A.sections.find((s) => s.climax);
+    if (top) { const l = L.find((x) => x.t >= top.t0 - 0.5 && x.t < top.t1); if (l) return l.text; }
+    const cnt = new Map();
+    for (const l of L) cnt.set(l.text, (cnt.get(l.text) || 0) + 1);
+    const rep = [...cnt].sort((a, b) => b[1] - a[1])[0];
+    return rep && rep[1] > 1 ? rep[0] : L[0].text;
+  }
+  function fitFont(g, text, weight, size, family, maxW) {
+    let fs = size;
+    do { g.font = `${weight} ${fs}px ${family}`; if (g.measureText(text).width <= maxW) break; fs -= 2; } while (fs > 14);
+    return fs;
+  }
+  function wrapText(g, text, maxW, maxLines) {
+    const words = text.split(/\s+/), out = [];
+    let line = '';
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (line && g.measureText(test).width > maxW) { out.push(line); line = w; } else line = test;
+    }
+    if (line) out.push(line);
+    if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] += '…'; }
+    return out;
+  }
+  function spaced(g, text, x, y, sp) { // 자간 넓힌 영문 (가운데 맞춤)
+    const w = [...text].reduce((s, ch) => s + g.measureText(ch).width + sp, -sp);
+    let cx = x - w / 2;
+    g.textAlign = 'left';
+    for (const ch of text) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + sp; }
+    g.textAlign = 'center';
+  }
+
+  function renderPoster(fmtKey, kind, title, lyric) {
+    const [W, H] = POSTER[fmtKey], tall = H > W, A = st.A, P = vis.P;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    // 배경: 첫 배경 그림을 흐리고 어둡게, 없으면 팔레트 그라데이션
+    g.fillStyle = rgb(P.shadow);
+    g.fillRect(0, 0, W, H);
+    const b = vis.bgs[0];
+    if (b) {
+      const src = b.kind === 'image' ? b.blur : b.el;
+      const sc = Math.max(W / b.w, H / b.h) * 1.08, dw = b.w * sc, dh = b.h * sc;
+      g.save();
+      if (b.kind !== 'image') g.filter = 'blur(18px)';
+      g.globalAlpha = 0.55;
+      g.drawImage(src, (W - dw) / 2, (H - dh) * (dh > H * 1.02 ? 0.2 : 0.5), dw, dh);
+      g.restore();
+    }
+    const cy = tall ? H * 0.385 : H * 0.4, R = tall ? W * 0.41 : W * 0.31;
+    const v = g.createRadialGradient(W / 2, cy, R * 0.2, W / 2, cy, Math.max(W, H) * 0.8);
+    v.addColorStop(0, rgb(MV.color.mixRGB(P.shadow, P.primary, 0.12), 0.35));
+    v.addColorStop(1, rgb(P.shadow, 0.92));
+    g.fillStyle = v;
+    g.fillRect(0, 0, W, H);
+    // 가운데 그림
+    if (kind === 'cosmos') vis.cosmos.poster(g, W / 2, cy, R, P, A);
+    else vis.ring.drawFull(g, W / 2, cy, R, P);
+    // 글자
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const u = W / 1080;
+    g.fillStyle = rgb(P.highlight, 0.6);
+    g.font = `italic 500 ${26 * u}px ${FONT_L}`;
+    spaced(g, kind === 'cosmos' ? 'PRIME COSMOS · SOUND FINGERPRINT' : 'SOUND RING · SOUND FINGERPRINT', W / 2, tall ? 120 * u : 56 * u, 5 * u);
+    let y = tall ? H * 0.71 : H * 0.79;
+    const tfs = fitFont(g, title, 700, (tall ? 66 : 52) * u, FONT_T, W * 0.84);
+    g.fillStyle = rgb(toWhiteRGB(P.highlight, 0.4), 0.98);
+    g.fillText(title, W / 2, y);
+    y += tfs * 0.6;
+    if (lyric) {
+      const lfs = (tall ? 40 : 30) * u;
+      g.font = `700 ${lfs}px ${FONT_T}`;
+      g.fillStyle = rgb(toWhiteRGB(P.accent, 0.35), 0.92);
+      for (const ln of wrapText(g, `“${lyric}”`, W * 0.8, tall ? 2 : 1)) { y += lfs * 1.45; g.fillText(ln, W / 2, y); }
+    }
+    const d = new Date(), date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+    g.fillStyle = rgb(P.highlight, 0.7);
+    g.font = `italic 500 ${(tall ? 30 : 24) * u}px ${FONT_L}`;
+    y += (tall ? 90 : 52) * u;
+    g.fillText(`${A.key.name} · ${Math.round(A.bpm)} BPM · ${fmt(A.duration)} · ${date}`, W / 2, y);
+    g.fillStyle = rgb(P.highlight, 0.5);
+    g.font = `500 ${(tall ? 24 : 20) * u}px ${FONT_L}`;
+    spaced(g, 'REBRONI MUSIC · LUMEN SCORE · MUSIC.REBRONI.COM', W / 2, H - (tall ? 70 : 34) * u, 3 * u);
+    return cv;
+  }
+  if (DEV) window.__lumen.renderPoster = (...a) => renderPoster(...a);
+  const toWhiteRGB = (c, t) => [Math.round(c[0] + (255 - c[0]) * t), Math.round(c[1] + (255 - c[1]) * t), Math.round(c[2] + (255 - c[2]) * t)];
+
+  const posterKind = () => posterDlg.querySelector('input[name=pk]:checked').value;
+  let pvTimer = 0;
+  function refreshPosterPreview() {
+    clearTimeout(pvTimer);
+    pvTimer = setTimeout(() => {
+      for (const [id, f] of [['#pv916', '9:16'], ['#pv11', '1:1']]) {
+        const big = renderPoster(f, posterKind(), $('#pTitle').value.trim() || st.name, $('#pLyric').value.trim());
+        const c = $(id), r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+        c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+        c.getContext('2d').drawImage(big, 0, 0, c.width, c.height);
+      }
+    }, 120);
+  }
+  function openPoster() {
+    if (!st.A) return;
+    $('#posterToast').hidden = true;
+    $('#pTitle').value = st.name;
+    $('#pLyric').value = pickLyric();
+    loadFontFor($('#pTitle').value + $('#pLyric').value);
+    posterDlg.showModal();
+    refreshPosterPreview();
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(refreshPosterPreview);
+  }
+  const posterBlob = (f) => new Promise((res) => renderPoster(f, posterKind(), $('#pTitle').value.trim() || st.name, $('#pLyric').value.trim()).toBlob(res, 'image/png'));
+  const posterName = (f) => `${($('#pTitle').value.trim() || st.name)}-fingerprint-${f.replace(':', 'x')}.png`.replace(/[\\/:*?"<>|]/g, '_');
+  posterDlg.addEventListener('input', refreshPosterPreview);
+  posterDlg.addEventListener('change', refreshPosterPreview);
+  posterDlg.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-p]');
+    if (!b) return;
+    if (b.dataset.p === '916' || b.dataset.p === '11') {
+      const f = b.dataset.p === '916' ? '9:16' : '1:1';
+      download(await posterBlob(f), posterName(f));
+    }
+    if (b.dataset.p === 'share') {
+      const files = [];
+      for (const f of ['9:16', '1:1']) files.push(new File([await posterBlob(f)], posterName(f), { type: 'image/png' }));
+      try { await navigator.share({ files, title: $('#pTitle').value.trim() || st.name }); } catch (err) { /* 취소 */ }
+    }
+  });
+  // 휴대폰처럼 파일 공유가 되는 곳에서만 [공유] 버튼
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })) posterDlg.querySelector('[data-p=share]').hidden = false;
+  } catch (e) { /* ignore */ }
+  $('#posterToast button').addEventListener('click', openPoster);
+  let toastTimer = 0;
+  function offerPoster() {
+    const t = $('#posterToast');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 9000);
   }
 
   /* ---------- 그리기 반복 ---------- */

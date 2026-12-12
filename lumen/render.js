@@ -60,8 +60,9 @@
       this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
-      this.layers = { cosmos: true, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false };
+      this.layers = { cosmos: true, ring: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false };
       this.cosmos = new MV.PrimeCosmos();
+      this.ring = new MV.SoundRing();
       this.P = MV.defaultPalette();
       this.sprites = new Map();
       this.A = null;
@@ -132,7 +133,7 @@
     setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); }
     setAspect(a) { this.aspect = a || 0; this.resize(); }
 
-    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this._planBgs(); }
+    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this._planBgs(); }
     setPalette(P) { this.P = P; this.sprites.clear(); }
     setLyrics(lines) { this.lyrics = lines || []; this.dissolved = new Set(); }
     /* ---- 배경 (이미지 여러 장 · 영상) ---- */
@@ -421,6 +422,7 @@
       const rayTarget = A && (climax || secLevel > 0.78) ? 1 : 0;
       this.rayI += (rayTarget - this.rayI) * Math.min(1, dt * 0.8);
       if (A && this.layers.cosmos) this.cosmos.draw(this, t, dt, geo, s, dyn);
+      if (A && this.layers.ring) this.ring.draw(this, t, geo, dyn);
       if (this.rayI > 0.01) this._drawRays(geo, dyn);
       if (A && this.layers.harmony) this._drawHarmony(geo, s, dt, dyn);
       if (A && this.layers.rhythm) this._drawRings(t, geo, dyn);

@@ -139,6 +139,19 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 #exportBox button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px; }
 #exportBox [data-x="close"], #exportBox.done [data-x="cancel"], #exportBox.done .hint { display: none; }
 #exportBox.done [data-x="close"] { display: inline-block; }
+#posterDlg { width: min(560px, calc(100vw - 24px)); }
+#posterDlg .pv { display: flex; gap: 12px; justify-content: center; align-items: flex-end; margin: 6px 0 12px; }
+#posterDlg .pv canvas { border-radius: 8px; background: #000; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+#pv916 { width: 135px; height: 240px; }
+#pv11 { width: 200px; height: 200px; }
+#posterDlg .opts { display: flex; gap: 16px; justify-content: center; margin-bottom: 10px; font-size: 14px; }
+#posterDlg .field { display: block; margin: 8px 0; font-size: 13px; }
+#posterDlg .field input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; font-size: 14px; }
+#posterToast {
+  position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center;
+  padding: 10px 14px; border-radius: 999px; background: rgba(8, 8, 12, 0.82); border: 1px solid var(--line); font-size: 13px;
+}
+#posterToast button { border: 1px solid var(--accent); background: transparent; color: inherit; border-radius: 999px; padding: 5px 12px; cursor: pointer; font: inherit; }
 #dropHint {
   position: fixed; inset: 14px; display: grid; place-items: center; border: 2px dashed var(--accent);
   border-radius: 20px; background: rgba(0, 0, 0, 0.45); font: 500 22px var(--kr); pointer-events: none;
