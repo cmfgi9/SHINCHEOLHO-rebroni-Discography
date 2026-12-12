@@ -195,6 +195,58 @@
       this.info = { pMax, count };
     }
 
+    // 포스터용 우주: 무늬가 가장 또렷한 '44개의 나선' 범위(소수 16000까지)를 위에서 본 모습으로.
+    // 곡 전체를 이 범위에 펼쳐(가운데 = 곡의 시작, 바깥 = 끝) 소수마다 '열린 순간'에 부르던 음의 색·세기로 물들인다 → 곡마다 다른 무늬.
+    poster(g, cx, cy, R, P, A) {
+      if (!this.curve) return;
+      const { C, fps } = this.curve, PM = 16000, L = Math.log(PM / P0);
+      const ip = (t) => clamp(Math.round((t - A.offP) * A.fpsP), 0, A.pitch.length - 1);
+      const io = (t) => clamp(Math.round((t - A.offO) * A.fpsO), 0, A.energy.length - 1);
+      const sprites = new Map();
+      const spr = (col) => { // 색마다 한 번만 만드는 빛 구슬
+        const key = col.join();
+        let c = sprites.get(key);
+        if (c) return c;
+        c = document.createElement('canvas');
+        c.width = c.height = 32;
+        const sg = c.getContext('2d'), gr = sg.createRadialGradient(16, 16, 0, 16, 16, 16);
+        gr.addColorStop(0, rgba([col[0] + (255 - col[0]) * 0.6, col[1] + (255 - col[1]) * 0.6, col[2] + (255 - col[2]) * 0.6], 1));
+        gr.addColorStop(0.2, rgba(col, 0.8));
+        gr.addColorStop(0.55, rgba(col, 0.16));
+        gr.addColorStop(1, rgba(col, 0));
+        sg.fillStyle = gr;
+        sg.fillRect(0, 0, 32, 32);
+        sprites.set(key, c);
+        return c;
+      };
+      const q = (v) => Math.round(v / 24) * 24; // 색 수를 줄여 구슬 재사용
+      const prev = g.globalCompositeOperation;
+      g.globalCompositeOperation = 'lighter';
+      const glow = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.5);
+      glow.addColorStop(0, rgba(P.primary, 0.22));
+      glow.addColorStop(1, rgba(P.primary, 0));
+      g.fillStyle = glow;
+      g.fillRect(cx - R * 0.5, cy - R * 0.5, R, R);
+      let j = 0;
+      for (let i = 0; i < N && primes[i] <= PM; i++) {
+        if (cls[i] === 2) continue;
+        const p = primes[i], c = p <= P0 ? 0 : Math.log(p / P0) / L;
+        while (j < C.length - 1 && C[j] < c) j++;
+        const t = j / fps, m = A.pitch[ip(t)];
+        let pc = 0;
+        if (Number.isNaN(m)) { let bv = -1; const o = ip(t) * 12; for (let k = 0; k < 12; k++) if (A.chroma[o + k] > bv) { bv = A.chroma[o + k]; pc = k; } }
+        else pc = ((Math.round(m) % 12) + 12) % 12;
+        const arm = cls[i] === 0 ? P.highlight : P.accent, pcol = P.pitchColors[pc];
+        const col = [q(arm[0] * 0.4 + pcol[0] * 0.6), q(arm[1] * 0.4 + pcol[1] * 0.6), q(arm[2] * 0.4 + pcol[2] * 0.6)];
+        const e = A.energy[io(t)], rn = p / PM;
+        const sz = R * (0.014 + 0.026 * e) * (0.55 + 0.45 * Math.sqrt(rn));
+        g.globalAlpha = clamp(0.35 + 0.6 * e, 0, 1);
+        g.drawImage(spr(col), cx + rn * R * cosP[i] - sz / 2, cy + rn * R * sinP[i] - sz / 2, sz, sz);
+      }
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = prev;
+    }
+
     drawCaption(vis, t) {
       const age = vis.clock - this.stageAt;
       if (this.stage < 0 || age < 0 || age > 7) return;
