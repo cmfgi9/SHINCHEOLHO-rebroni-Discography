@@ -51,6 +51,19 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
+  // 색상(hue) 회전 — 공감각 색에 쓴다
+  function hueRot(c, deg) {
+    const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (d < 1e-6) return c;
+    const s = d / (1 - Math.abs(2 * l - 1));
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (((h * 60 + deg) % 360) + 360) % 360;
+    const C = (1 - Math.abs(2 * l - 1)) * s, X = C * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - C / 2;
+    const [a1, a2, a3] = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X];
+    return [(a1 + m) * 255, (a2 + m) * 255, (a3 + m) * 255];
+  }
+  const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const BG_FADE = 1.8; // 배경 크로스페이드 길이(초)
 
   class Visualizer {
@@ -60,7 +73,7 @@
       this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
-      this.layers = { cosmos: true, ring: false, nebula: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false };
+      this.layers = { cosmos: true, ring: false, nebula: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true };
       this.cosmos = new MV.PrimeCosmos();
       this.ring = new MV.SoundRing();
       this.P = MV.defaultPalette();
@@ -110,6 +123,8 @@
       this.secIdx = -1;
       this.dissolved = new Set();
       this.orb = { y: 0, a: 0, init: false };
+      this.hueNow = 0;    // 공감각: 지금 부르는 음 높이 → 색상 회전(도)
+      this.brightS = 0.5; // 음색 밝기(부드럽게)
     }
 
     resize() {
@@ -139,7 +154,21 @@
     setAspect(a) { this.aspect = a || 0; this.resize(); }
 
     setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this._planBgs(); }
-    setPalette(P) { this.P = P; this.sprites.clear(); }
+    setPalette(P) { this.P = P; this.sprites.clear(); this._syn = new Map(); }
+    /* ---- 공감각: 높은 음은 색상 +30°, 낮은 음은 −30° (5° 단위로 나눠 캐시 — 스프라이트 수가 늘지 않게) ---- */
+    pitchHue(m) {
+      if (!this.layers.syn || Number.isNaN(m)) return 0;
+      const lo = this.A ? this.A.pitchRange[0] : 55, hi = this.A ? this.A.pitchRange[1] : 79;
+      return clamp((m - (lo + hi) / 2) / Math.max(1, (hi - lo) / 2), -1, 1) * 30;
+    }
+    synRot(c, deg) {
+      const q = Math.round(deg / 5) * 5;
+      if (!q) return c;
+      const key = q + ':' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0);
+      let v = this._syn.get(key);
+      if (!v) { v = hueRot(c, q).map((x) => Math.round(x)); this._syn.set(key, v); }
+      return v;
+    }
     setLyrics(lines) { this.lyrics = lines || []; this.dissolved = new Set(); }
     /* ---- 배경 (이미지 여러 장 · 영상) ---- */
     // items: [{ el, kind, w, h, P }] — 이미지는 흐린 사본을 미리 만들고, 영상은 프레임마다 작게 줄여 흐리게 쓴다
@@ -247,16 +276,64 @@
         if (b.kind === 'image') src = b.blur;
         else { b.small.getContext('2d').drawImage(src, 0, 0, b.small.width, b.small.height); src = b.small; }
       }
+      const [ox, oy, dw, dh] = this._bgRect(b, dyn);
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(src, ox, oy, dw, dh);
+      ctx.globalAlpha = 1;
+    }
+    _bgRect(b, dyn) {
+      const W = this.W, H = this.H;
       const zoom = 1.05 + 0.03 * dyn + 0.012 * this.beatPulse;
       const sc = Math.max(W / b.w, H / b.h) * zoom;
       const dw = b.w * sc, dh = b.h * sc;
       // 세로로 남는 그림은 위쪽(얼굴이 있는 곳)을 더 보이게 — 가로로 남으면 가운데
       const fy = dh > H * 1.02 ? 0.2 : 0.5;
-      const ox = (W - dw) / 2 + Math.sin(this.clock * 0.05) * W * 0.012;
-      const oy = (H - dh) * fy + Math.cos(this.clock * 0.04) * H * 0.01;
-      ctx.globalAlpha = alpha;
-      ctx.drawImage(src, ox, oy, dw, dh);
-      ctx.globalAlpha = 1;
+      return [(W - dw) / 2 + Math.sin(this.clock * 0.05) * W * 0.012, (H - dh) * fy + Math.cos(this.clock * 0.04) * H * 0.01, dw, dh];
+    }
+    /* ---- 밝은 곳 피하기: 배경의 밝기 지도(64px) — 밝은 곳(얼굴·하늘)일수록 진하게 ----
+     * 이미지는 처음 쓸 때 한 번, 영상은 처음 그릴 수 있는 프레임으로 한 번 만든다(시간에 따라 바꾸지 않음). */
+    _bgMask(b) {
+      if (b.mask) return b.mask;
+      const src = b.kind === 'video' ? (this.offline ? b.frame : b.el.readyState >= 2 ? b.el : null) : b.el;
+      if (!src) return null;
+      const w = 64, h = Math.max(1, Math.round((64 * b.h) / b.w));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(src, 0, 0, w, h);
+      const im = g.getImageData(0, 0, w, h), d = im.data, n = w * h;
+      const Ls = new Float32Array(n);
+      for (let i = 0; i < n; i++) Ls[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
+      // 그림마다 상대적으로: 그 그림에서 밝은 쪽 상위 ~35%부터 덜어 내기 시작해 상위 3%에서 가장 진하게
+      const so = Float32Array.from(Ls).sort(), lo = Math.max(0.22, so[Math.floor(n * 0.65)]), hi = Math.max(lo + 0.12, so[Math.floor(n * 0.97)]);
+      for (let i = 0; i < n; i++) {
+        d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0;
+        d[i * 4 + 3] = Math.round(255 * smooth01(lo, hi, Ls[i]));
+      }
+      g.putImageData(im, 0, 0);
+      // 경계를 부드럽게
+      const c2 = document.createElement('canvas');
+      c2.width = w; c2.height = h;
+      const g2 = c2.getContext('2d');
+      g2.filter = 'blur(2px)';
+      g2.drawImage(c, 0, 0);
+      b.mask = c2;
+      return c2;
+    }
+    _applyMask(g, dyn) {
+      const S = 0.78; // 가장 밝은 곳에서 빛을 78%까지 덜어 낸다
+      g.globalCompositeOperation = 'destination-out';
+      const e = this.bgFade * this.bgFade * (3 - 2 * this.bgFade);
+      const items = this.bgPrev >= 0 ? [[this.bgPrev, 1 - e], [this.bgCur, e]] : [[this.bgCur, 1]];
+      for (const [i, w] of items) {
+        const b = this.bgs[i], m = b && this._bgMask(b);
+        if (!m || w < 0.01) continue;
+        const [ox, oy, dw, dh] = this._bgRect(b, dyn);
+        g.globalAlpha = S * w;
+        g.drawImage(m, ox, oy, dw, dh);
+      }
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
     }
 
     _sprite(c, kind) {
@@ -403,6 +480,11 @@
       }
       this.dynS += (s.dyn - this.dynS) * Math.min(1, dt * 12);
       const dyn = this.dynS;
+      if (A) {
+        this.brightS += (A.bright[s.io] - this.brightS) * Math.min(1, dt * 3);
+        const ht = Number.isNaN(s.pitch) ? this.hueNow * 0.5 : this.pitchHue(s.pitch);
+        this.hueNow += (ht - this.hueNow) * Math.min(1, dt * 2);
+      }
 
       const lo = A ? A.pitchRange[0] : 55, hi = A ? A.pitchRange[1] : 79;
       const geo = {
@@ -425,8 +507,22 @@
       // 밝은 배경: 빛 아래에 옅은 그늘을 깔아야 빛이 보인다
       if (A && this.layers.melody) this._shadeMelody(t, geo);
 
-      // 2. 빛 (더하기 합성)
-      ctx.globalCompositeOperation = 'lighter';
+      // 2. 빛 (더하기 합성) — 밝은 곳 피하기가 켜져 있으면 빛만 따로 그려 밝기 지도로 덜어 낸 뒤 얹는다
+      const useMask = this.layers.mask && this.bgCur >= 0;
+      const main = ctx;
+      if (useMask) {
+        if (!this.lightCv || this.lightCv.width !== this.cv.width || this.lightCv.height !== this.cv.height) {
+          this.lightCv = document.createElement('canvas');
+          this.lightCv.width = this.cv.width; this.lightCv.height = this.cv.height;
+          this.lightCtx = this.lightCv.getContext('2d');
+        }
+        const g = this.lightCtx;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, this.lightCv.width, this.lightCv.height);
+        g.setTransform(main.getTransform());
+        this.ctx = g;
+      }
+      this.ctx.globalCompositeOperation = 'lighter';
       const rayTarget = A && (climax || secLevel > 0.78) ? 1 : 0;
       this.rayI += (rayTarget - this.rayI) * Math.min(1, dt * 0.8);
       if (A && this.layers.nebula) {
@@ -444,8 +540,17 @@
       this._ambient(dt, dyn, A);
       this._updateParts(dt);
       if (this.layers.particles) this._drawParts();
-      if (this.flash > 0.01) { ctx.fillStyle = rgba(P.primary, 0.07 * this.flash); ctx.fillRect(0, 0, W, H); }
+      if (this.flash > 0.01) { this.ctx.fillStyle = rgba(P.primary, 0.07 * this.flash); this.ctx.fillRect(0, 0, W, H); }
       if (this.sweep) this._drawSweep(t);
+      if (useMask) {
+        this._applyMask(this.ctx, dyn);
+        this.ctx = main;
+        main.save();
+        main.setTransform(1, 0, 0, 1, 0, 0);
+        main.globalCompositeOperation = 'lighter';
+        main.drawImage(this.lightCv, 0, 0);
+        main.restore();
+      }
 
       // 3. 글자 (보통 합성)
       ctx.globalCompositeOperation = 'source-over';
@@ -537,8 +642,16 @@
       act.sort((a, b) => this.chroma[b] - this.chroma[a]);
       const chord = act.slice(0, 4).sort((a, b) => ((a * 7) % 12) - ((b * 7) % 12));
       if (chord.length >= 2) {
+        // 음색 → 곡률: 어두운 소리는 바깥으로 둥글게 부푼 모양, 밝은 소리는 안으로 파인 뾰족한 별
+        const bow = this.layers.syn ? 0.32 - 0.62 * this.brightS : 0;
         ctx.beginPath();
-        chord.forEach((p, i) => (i ? ctx.lineTo(...pos[p]) : ctx.moveTo(...pos[p])));
+        ctx.moveTo(...pos[chord[0]]);
+        for (let i = 0; i < chord.length; i++) {
+          const a = pos[chord[i]], b = pos[chord[(i + 1) % chord.length]];
+          if (chord.length === 2 && i === 1) break;
+          const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+          ctx.quadraticCurveTo(mx + (mx - geo.cx) * bow, my + (my - geo.cy) * bow, b[0], b[1]);
+        }
         ctx.closePath();
         ctx.fillStyle = rgba(P.primary, 0.03 + 0.05 * dyn);
         ctx.fill();
@@ -550,17 +663,20 @@
         const c = this.chroma[p], e = c * c;
         const sz = 8 + 46 * e * (0.6 + 0.6 * dyn);
         ctx.globalAlpha = 0.12 + 0.8 * e;
-        ctx.drawImage(this._sprite(P.pitchColors[p], 'star'), pos[p][0] - sz / 2, pos[p][1] - sz / 2, sz, sz);
+        ctx.drawImage(this._sprite(this.synRot(P.pitchColors[p], this.hueNow), 'star'), pos[p][0] - sz / 2, pos[p][1] - sz / 2, sz, sz);
       }
       ctx.globalAlpha = 1;
       // 부르는 음 → 그 음의 별로 가는 가는 실
       if (!Number.isNaN(s.pitch) && this.layers.melody) {
         const pc = ((Math.round(s.pitch) % 12) + 12) % 12;
-        ctx.strokeStyle = rgba(P.pitchColors[pc], 0.1 + 0.25 * s.conf);
+        ctx.strokeStyle = rgba(this.synRot(P.pitchColors[pc], this.pitchHue(s.pitch)), 0.1 + 0.25 * s.conf);
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(geo.playX, this.orb.y);
-        ctx.quadraticCurveTo(geo.cx, geo.cy, pos[pc][0], pos[pc][1]);
+        // 어두운 소리일수록 가운데로 크게 휘고, 밝은 소리일수록 곧게
+        const kq = this.layers.syn ? 1 - 0.75 * this.brightS : 1;
+        const qx = lerp((geo.playX + pos[pc][0]) / 2, geo.cx, kq), qy = lerp((this.orb.y + pos[pc][1]) / 2, geo.cy, kq);
+        ctx.quadraticCurveTo(qx, qy, pos[pc][0], pos[pc][1]);
         ctx.stroke();
       }
     }
@@ -576,7 +692,17 @@
         ctx.strokeStyle = rgba(r.strong ? P.highlight : P.primary, a);
         ctx.lineWidth = r.strong ? 2 : 1.2;
         ctx.beginPath();
-        ctx.arc(geo.cx, geo.cy, rad, 0, TAU);
+        // 음색 → 모양: 밝은 소리일수록 결정처럼 각진 물결, 어두우면 매끈한 원
+        const amp = this.layers.syn ? 0.07 * smooth01(0.35, 1, this.brightS) : 0;
+        if (amp < 0.004) ctx.arc(geo.cx, geo.cy, rad, 0, TAU);
+        else {
+          const k = r.strong ? 6 : 9, ph = r.born * 1.7;
+          for (let j = 0; j <= 72; j++) {
+            const th = (j / 72) * TAU, rr = rad * (1 + amp * Math.abs(Math.cos(k * th * 0.5 + ph)) * 2 - amp);
+            const x = geo.cx + Math.cos(th) * rr, y = geo.cy + Math.sin(th) * rr;
+            j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          }
+        }
         ctx.stroke();
       }
       if (this.beatPulse > 0.02) {
@@ -591,7 +717,7 @@
       const ctx = this.ctx, A = this.A, P = this.P;
       const past = 4.2, fut = 5.4, X = (tt) => geo.playX + (tt - t) * geo.pps;
       const FLOAT = 9; // 지나간 노래가 위로 떠오르는 속도(px/s)
-      const pcCol = (m) => P.pitchColors[((Math.round(m) % 12) + 12) % 12];
+      const pcCol = (m) => this.synRot(P.pitchColors[((Math.round(m) % 12) + 12) % 12], this.pitchHue(m)); // 공감각: 높을수록 색상이 돈다
       // 지나간 노래: 빛의 리본 (실제 음 높이 곡선 — 비브라토까지 보인다)
       const i0 = clamp(Math.floor((t - past - A.offP) * A.fpsP), 0, A.pitch.length - 1);
       const i1 = clamp(Math.floor((t - A.offP) * A.fpsP), 0, A.pitch.length - 1);
