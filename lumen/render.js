@@ -134,6 +134,9 @@
 
     resize() {
       const dpr = Math.min(devicePixelRatio || 1, this.lite ? 1 : 1.5);
+      // 휴대폰에서 사진 고르는 창이 열리고 닫히는 사이 창 크기가 잠깐 0으로 보고될 때가 있다 —
+      // 0 크기 캔버스는 drawImage에서 예외가 나므로 그때는 이전 크기를 그대로 둔다
+      if (!this.fixed && (innerWidth < 2 || innerHeight < 2) && this.W > 0) return;
       if (this.fixed) {
         this.W = this.fixed.w; this.H = this.fixed.h;
         this.cv.width = this.W; this.cv.height = this.H;
