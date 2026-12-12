@@ -956,23 +956,37 @@
   }
 
   /* ---------- 그리기 반복 ---------- */
-  let lastFrame = performance.now(), tlTick = 0;
+  let lastFrame = performance.now(), tlTick = 0, frameErrs = 0;
+  const mainCtx = vis.ctx;
   function loop(now) {
+    // 한 프레임에서 예외가 나도 반복은 멈추지 않게 먼저 다음 프레임을 예약한다(멈추면 화면이 검게 굳는다)
+    requestAnimationFrame(loop);
     const dt = (now - lastFrame) / 1000;
     lastFrame = now;
     const t = player.time();
     vis.playing = player.playing;
     vis.liveTouches = MV.gestureAt(liveEv, now / 1000);
-    if (!st.export) vis.frame(t, dt); // 영상을 만드는 동안은 미리 보기를 멈춰 속도를 낸다
+    if (!st.export) { // 영상을 만드는 동안은 미리 보기를 멈춰 속도를 낸다
+      try { vis.frame(t, dt); }
+      catch (e) {
+        if (frameErrs++ < 3) console.error('[lumen] frame', e);
+        // 빛 층을 따로 그리던 중이었으면 화면 캔버스로 되돌린다
+        vis.ctx = mainCtx;
+        mainCtx.globalCompositeOperation = 'source-over';
+        mainCtx.globalAlpha = 1;
+        vis.resize();
+      }
+    }
     if (st.A && (tlTick++ & 3) === 0) {
       drawTimeline();
       $('#tNow').textContent = fmt(t);
       if (st.recorder) $('#recTime').textContent = fmt(t);
     }
-    requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
   addEventListener('resize', drawTimeline);
+  // 사진 고르는 창 등에서 돌아오면 크기를 다시 맞춘다 (가려진 사이 크기 변화를 놓쳤을 수 있음)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { vis.resize(); drawTimeline(); } });
 
   /* 개발 확인용 (localhost에서만): ?audio=…&bg=…&lrc=… (같은 서버의 파일) */
   const q = DEV ? new URLSearchParams(location.search) : new URLSearchParams();
