@@ -344,9 +344,40 @@
     if (act === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     if (act === 'new') { player.pause(); syncPlayBtn(); $('#hud').hidden = true; $('#intro').classList.remove('gone'); }
   });
+  /* ---------- 프리셋: 한 번에 고르는 화면 구성 ----------
+   * 그림 층만 바꾸고, 공감각·밝은 곳 피하기·배경 흐리게(스타일)는 그대로 둔다. 고른 구성은 이 기기에 기억(rebroni-lumen-scene). */
+  const SCENE_KEY = 'rebroni-lumen-scene';
+  const PRESETS = {
+    cosmos: { cosmos: true, ring: false, nebula: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true },
+    nebula: { cosmos: false, ring: false, nebula: true, melody: true, harmony: false, rhythm: true, lyrics: true, particles: true },
+    archive: { cosmos: false, ring: true, nebula: false, melody: false, harmony: false, rhythm: false, lyrics: true, particles: false },
+  };
+  function matchPreset() {
+    for (const [name, p] of Object.entries(PRESETS)) if (Object.keys(p).every((k) => vis.layers[k] === p[k])) return name;
+    return 'custom';
+  }
+  function syncLayerUI() {
+    for (const i of document.querySelectorAll('#layersPop [data-layer]')) i.checked = !!vis.layers[i.dataset.layer];
+    const cur = matchPreset();
+    if (cur !== 'custom') vis.preset = cur; // 직접 고르면 마지막 장면의 표현 조정은 그대로
+    for (const b of document.querySelectorAll('#presetRow [data-preset]')) b.classList.toggle('on', b.dataset.preset === cur);
+    $('#presetCustom').hidden = cur !== 'custom';
+    try { localStorage.setItem(SCENE_KEY, JSON.stringify({ preset: cur, layers: vis.layers })); } catch (e) { /* 저장 공간 부족 */ }
+  }
+  function applyPreset(name) {
+    if (!PRESETS[name]) return;
+    Object.assign(vis.layers, PRESETS[name]);
+    syncLayerUI();
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(SCENE_KEY));
+    if (saved && saved.layers) for (const k in vis.layers) if (typeof saved.layers[k] === 'boolean') vis.layers[k] = saved.layers[k];
+  } catch (e) { /* 처음 */ }
+  syncLayerUI();
+  $('#presetRow').addEventListener('click', (e) => { const b = e.target.closest('[data-preset]'); if (b) applyPreset(b.dataset.preset); });
   $('#layersPop').addEventListener('change', (e) => {
     const k = e.target.dataset.layer;
-    if (k) vis.layers[k] = e.target.checked;
+    if (k) { vis.layers[k] = e.target.checked; syncLayerUI(); }
   });
 
   // 타임라인: 구간 색 띠 + 강약 곡선 + 가사 줄 표시

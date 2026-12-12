@@ -99,6 +99,7 @@
       this.gestures = [];      // 기록한 손짓 [{t,u,v,k}] — 곡 시각 기준, 내보내기에서도 그대로 재생
       this.liveTouches = null; // 지금 누르고 있는 손짓(기록하지 않을 때, 미리 보기만)
       this.touchesPx = [];
+      this.preset = 'cosmos'; // 장면(프리셋) — 층 구성 + 장면별 표현 조정(성운 밝기·나이테 위치)
       this.reset();
       this.resize();
       if (!this.offline) addEventListener('resize', () => this.resize());
@@ -149,8 +150,8 @@
     setFixedSize(s) { this.fixed = s; this.resize(); }
     get maxParts() { return this.lite ? 700 : 1500; }
     // 화면 구성(켜고 끈 층 등) — 내보내기용 시각화에 그대로 옮기고, 이후 프리셋의 바탕
-    getScene() { return { layers: { ...this.layers } }; }
-    setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); }
+    getScene() { return { layers: { ...this.layers }, preset: this.preset }; }
+    setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; }
     setAspect(a) { this.aspect = a || 0; this.resize(); }
 
     setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this._planBgs(); }
@@ -531,7 +532,11 @@
         this.nebula.draw(this, geo);
       }
       if (A && this.layers.cosmos) this.cosmos.draw(this, t, dt, geo, s, dyn);
-      if (A && this.layers.ring) this.ring.draw(this, t, geo, dyn);
+      if (A && this.layers.ring) {
+        // 나이테 장면 + 세로 화면: 얼굴(위쪽)을 비켜 아래로 내리고 조금 작게
+        const rg = this.preset === 'archive' && H > W * 1.2 ? { ...geo, cy: H * 0.58, ringScale: 0.9 } : geo;
+        this.ring.draw(this, t, rg, dyn);
+      }
       if (this.rayI > 0.01) this._drawRays(geo, dyn);
       if (A && this.layers.harmony) this._drawHarmony(geo, s, dt, dyn);
       if (A && this.layers.rhythm) this._drawRings(t, geo, dyn);
