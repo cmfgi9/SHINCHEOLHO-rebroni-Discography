@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=4" />
+  <link rel="stylesheet" href="lumen.css?v=5" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -67,6 +67,7 @@
         <button data-act="layers">표현<span class="en">Layers</span></button>
         <button data-act="record">영상 만들기<span class="en">Export</span></button>
         <button data-act="poster">지문 카드<span class="en">Poster</span></button>
+        <button data-act="gesture">손짓 기록<span class="en">Gesture</span></button>
         <button data-act="full">전체 화면<span class="en">Full</span></button>
         <button data-act="new">새 곡<span class="en">New</span></button>
       </div>
@@ -82,12 +83,15 @@
       </label>
       <label><input type="checkbox" data-layer="cosmos" checked /> 소수 우주 <span class="en">Prime Cosmos</span></label>
       <label><input type="checkbox" data-layer="ring" /> 나이테 <span class="en">Sound Ring</span></label>
+      <label><input type="checkbox" data-layer="nebula" /> 빛의 성운 <span class="en">Nebula · Flow</span></label>
       <label><input type="checkbox" data-layer="melody" checked /> 멜로디 <span class="en">Melody</span></label>
       <label><input type="checkbox" data-layer="harmony" checked /> 화성 별자리 <span class="en">Harmony</span></label>
       <label><input type="checkbox" data-layer="rhythm" checked /> 박·타격 <span class="en">Rhythm</span></label>
       <label><input type="checkbox" data-layer="lyrics" checked /> 가사 <span class="en">Lyrics</span></label>
       <label><input type="checkbox" data-layer="particles" checked /> 빛 가루 <span class="en">Particles</span></label>
       <label><input type="checkbox" data-layer="blur" /> 배경 흐리게 <span class="en">Soft background</span></label>
+      <p class="gest-hint">화면을 누르고 있으면 빛이 끌려오고, 톡 치면 밀려나요. <span class="en">Hold to pull light, tap to push.</span></p>
+      <button type="button" id="gestClear" disabled>손짓 지우기 · Clear (0)</button>
     </div>
   </div>
 
@@ -138,6 +142,7 @@
     <p>줄이 시작될 때 <kbd>Space</kbd> 또는 화면 누르기 · <kbd>Backspace</kbd> 한 줄 되돌리기 · <kbd>Esc</kbd> 취소</p>
   </div>
 
+  <div id="gestBadge" hidden><i></i> 손짓 기록 중 <span class="en">Recording gestures</span> · <span id="gestN">0</span> <button id="gestStop">끝 · Done</button></div>
   <div id="recBadge" hidden><i></i> REC <span id="recTime">0:00</span> <button id="recStop">멈춤 · Stop</button></div>
   <div id="exportBox" hidden>
     <canvas></canvas>
@@ -155,9 +160,10 @@
   <script src="analysis.js?v=2"></script>
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=2"></script>
-  <script src="cosmos.js?v=2"></script>
+  <script src="cosmos.js?v=3"></script>
   <script src="ring.js?v=1"></script>
-  <script src="render.js?v=5"></script>
-  <script src="app.js?v=4"></script>
+  <script src="nebula.js?v=1"></script>
+  <script src="render.js?v=6"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

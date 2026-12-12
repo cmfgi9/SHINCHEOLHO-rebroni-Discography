@@ -130,6 +130,7 @@
       st.name = name.replace(/\.[^.]+$/, '');
       st.key = name + '|' + Math.round(buf.duration);
       vis.setAnalysis(A);
+      vis.gestures = []; updGest();
       const saved = lyrStore.get(st.key);
       if (st.pending != null) setLyricsText(st.pending, true);
       else if (saved) setLyricsText(saved, false);
@@ -318,10 +319,12 @@
   function toggle() {
     if (!st.A) return;
     player.playing ? player.pause() : player.play();
+    if (!player.playing && gRec) setGestRec(false);
     syncPlayBtn();
   }
   player.onended = () => {
     syncPlayBtn();
+    if (gRec) setGestRec(false);
     if (st.tap) finishTap();
     if (st.recorder) stopRecord();
     else if (!st.tap) offerPoster(); // 곡이 끝나면 지문 카드를 권한다
@@ -337,6 +340,7 @@
     if (act === 'layers') { const p = $('#layersPop'); p.hidden = !p.hidden; b.classList.toggle('on', !p.hidden); }
     if (act === 'record') (CAN_EXPORT ? startExport() : startRecord());
     if (act === 'poster') openPoster();
+    if (act === 'gesture') setGestRec(!gRec);
     if (act === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     if (act === 'new') { player.pause(); syncPlayBtn(); $('#hud').hidden = true; $('#intro').classList.remove('gone'); }
   });
@@ -373,6 +377,8 @@
     tg.stroke();
     tg.fillStyle = rgb(P.accent, 0.9);
     for (const l of st.lines) tg.fillRect(X(l.t), h - 5, 1.5, 5);
+    tg.fillStyle = rgb(P.highlight, 0.8); // 기록한 손짓
+    for (const g of vis.gestures) if (g.k === 'd') { tg.beginPath(); tg.arc(X(g.t), 8, 2, 0, Math.PI * 2); tg.fill(); }
     const x = X(player.time());
     tg.fillStyle = rgb(P.highlight, 0.95);
     tg.fillRect(x - 1, 2, 2, h - 4);
@@ -411,6 +417,66 @@
     poke();
   });
   $('#stage').addEventListener('pointerdown', () => { if (st.tap) tapMark(); });
+
+  /* ---------- 손짓 (터치 중력) ----------
+   * 누르고 있으면 빛이 손끝으로 끌려오고, 톡 치면 밀려나는 물결. [손짓 기록]을 켜고 재생하며 누르면
+   * 곡 시각과 함께 저장되어 영상 만들기에서 그대로 재생된다(기록은 이 탭에서만, 새 곡을 열면 지워짐). */
+  const liveEv = []; // 기록하지 않는 손짓 (화면 시계 기준, 미리 보기만)
+  let gDown = false, gRec = false, lastMove = 0;
+  function stageUV(e) {
+    const r = $('#stage').getBoundingClientRect(), sc = Math.min(r.width / vis.W, r.height / vis.H);
+    const w = vis.W * sc, h = vis.H * sc;
+    return [Math.min(1, Math.max(0, (e.clientX - r.left - (r.width - w) / 2) / w)), Math.min(1, Math.max(0, (e.clientY - r.top - (r.height - h) / 2) / h))];
+  }
+  function pushGesture(k, e) {
+    const [u, v] = stageUV(e);
+    if (gRec && player.playing) vis.gestures.push({ t: player.time(), u, v, k });
+    else { liveEv.push({ t: performance.now() / 1000, u, v, k }); if (liveEv.length > 60) liveEv.splice(0, liveEv.length - 60); }
+    updGest();
+  }
+  function closeStroke() { // 기록 중 손을 뗀 기록이 없으면 지금 시각에 뗀 것으로
+    const g = vis.gestures, last = g[g.length - 1];
+    if (last && last.k !== 'u') g.push({ t: Math.max(last.t, player.time()), u: last.u, v: last.v, k: 'u' });
+  }
+  function setGestRec(on) {
+    if (on === gRec) return;
+    if (on) {
+      if (!st.A) return;
+      const t0 = player.time();
+      vis.gestures = vis.gestures.filter((g) => g.t < t0); // 여기서부터 다시 기록
+      closeStroke();
+      gRec = true;
+      if (!player.playing) { player.play(); syncPlayBtn(); }
+    } else { closeStroke(); gRec = false; }
+    updGest();
+  }
+  function updGest() {
+    const n = vis.gestures.filter((g) => g.k === 'd').length;
+    $('#gestBadge').hidden = !gRec;
+    $('#gestN').textContent = n;
+    document.querySelector('.tools [data-act="gesture"]').classList.toggle('on', gRec);
+    const c = $('#gestClear');
+    c.disabled = !n;
+    c.textContent = `손짓 지우기 · Clear (${n})`;
+  }
+  $('#stage').addEventListener('pointerdown', (e) => {
+    if (st.tap || st.export) return;
+    gDown = true;
+    try { $('#stage').setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    pushGesture('d', e);
+  });
+  $('#stage').addEventListener('pointermove', (e) => {
+    if (!gDown) return;
+    const now = performance.now();
+    if (now - lastMove < 33) return; // 초당 30번까지만 기록
+    lastMove = now;
+    pushGesture('m', e);
+  });
+  for (const ev of ['pointerup', 'pointercancel']) $('#stage').addEventListener(ev, (e) => { if (!gDown) return; gDown = false; pushGesture('u', e); });
+  $('#gestClear').addEventListener('click', () => { vis.gestures = []; updGest(); });
+  $('#gestStop').addEventListener('click', () => setGestRec(false));
+
+
 
   // 끌어다 놓기
   let dragDepth = 0;
@@ -586,6 +652,7 @@
       ov.setBackgrounds(vis.bgs);
       if (!vis.bgs.length) ov.setPalette(vis.P);
       ov.setLyrics(MV.buildLyrics(st.lines, A));
+      ov.gestures = vis.gestures.slice(); // 기록한 손짓도 그대로
 
       let target, writable = null;
       if (fileHandle) {
@@ -855,6 +922,7 @@
     lastFrame = now;
     const t = player.time();
     vis.playing = player.playing;
+    vis.liveTouches = MV.gestureAt(liveEv, now / 1000);
     if (!st.export) vis.frame(t, dt); // 영상을 만드는 동안은 미리 보기를 멈춰 속도를 낸다
     if (st.A && (tlTick++ & 3) === 0) {
       drawTimeline();
