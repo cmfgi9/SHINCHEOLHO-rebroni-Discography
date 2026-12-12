@@ -146,7 +146,7 @@
       g.globalCompositeOperation = 'lighter';
       g.setTransform(k, 0, 0, k, 0, 0);
       g.lineCap = 'round';
-      const cols = P.glows.length ? P.glows : [P.primary], nc = cols.length;
+      const cols = (P.glows.length ? P.glows : [P.primary]).map((c) => vis.synRot(c, vis.hueNow)), nc = cols.length; // 공감각: 지금 음 높이만큼 색상 회전
       // 색별로 한 번에 그린다 (선 그리기 호출을 줄임)
       for (let c = 0; c < nc; c++) {
         g.strokeStyle = rgba(cols[c], 0.32 * this.level);
