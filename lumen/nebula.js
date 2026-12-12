@@ -139,6 +139,7 @@
         this.trail.width = tw; this.trail.height = th;
       }
       const g = this.trail.getContext('2d'), k = tw / W;
+      const gain = vis.preset === 'nebula' ? 2.2 : 1; // 성운 장면에서는 주인공
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalCompositeOperation = 'destination-out';
       g.fillStyle = `rgba(0,0,0,${(0.1 + 0.08 * (1 - this.level)).toFixed(3)})`;
@@ -149,8 +150,8 @@
       const cols = (P.glows.length ? P.glows : [P.primary]).map((c) => vis.synRot(c, vis.hueNow)), nc = cols.length; // 공감각: 지금 음 높이만큼 색상 회전
       // 색별로 한 번에 그린다 (선 그리기 호출을 줄임)
       for (let c = 0; c < nc; c++) {
-        g.strokeStyle = rgba(cols[c], 0.32 * this.level);
-        g.lineWidth = Math.max(1, Math.min(W, H) / 700);
+        g.strokeStyle = rgba(cols[c], Math.min(0.85, 0.32 * this.level * gain));
+        g.lineWidth = Math.max(1, (Math.min(W, H) / 700) * (gain > 1 ? 1.5 : 1));
         g.beginPath();
         for (let i = 0; i < this.n; i++) {
           if (this.col[i] % nc !== c) continue;
@@ -163,7 +164,7 @@
       }
       ctx.drawImage(this.trail, 0, 0, W, H);
       // 몇몇은 별처럼 빛나는 머리
-      ctx.globalAlpha = 0.55 * this.level;
+      ctx.globalAlpha = Math.min(1, 0.55 * this.level * gain);
       for (let i = 0; i < this.n; i++) {
         if (!this.big[i]) continue;
         const a = this.age[i] / this.life[i], sz = Math.min(W, H) * 0.018 * Math.sin(Math.PI * a);

@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=5" />
+  <link rel="stylesheet" href="lumen.css?v=6" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -73,6 +73,14 @@
       </div>
     </div>
     <div class="pop" id="layersPop" hidden>
+      <div class="presets">
+        <span class="ph">장면 <span class="en">Look</span> <em id="presetCustom" hidden>· 직접 고름 Custom</em></span>
+        <div id="presetRow">
+          <button type="button" data-preset="cosmos"><b>소수 우주</b><span class="en">Cosmos</span><small>수의 질서 · 별자리 · 박</small></button>
+          <button type="button" data-preset="nebula"><b>빛의 성운</b><span class="en">Nebula · Fluid</span><small>흐르는 빛 · 손짓</small></button>
+          <button type="button" data-preset="archive"><b>나이테</b><span class="en">Sound Ring Archive</span><small>곡 전체가 자라는 지문</small></button>
+        </div>
+      </div>
       <label class="fmt">화면 비율 <span class="en">Format</span>
         <select id="fmtSel">
           <option value="auto">자동 · Auto</option>
@@ -163,9 +171,9 @@
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=2"></script>
   <script src="cosmos.js?v=3"></script>
-  <script src="ring.js?v=1"></script>
-  <script src="nebula.js?v=2"></script>
-  <script src="render.js?v=8"></script>
-  <script src="app.js?v=5"></script>
+  <script src="ring.js?v=2"></script>
+  <script src="nebula.js?v=3"></script>
+  <script src="render.js?v=9"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

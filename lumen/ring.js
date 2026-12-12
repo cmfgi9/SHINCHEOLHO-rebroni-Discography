@@ -112,7 +112,7 @@
     draw(vis, t, geo, dyn) {
       if (!this.S) return;
       const ctx = vis.ctx, P = vis.P;
-      const R = Math.min(geo.W, geo.H) * 0.42, dpr = vis.cv.width / vis.W;
+      const R = Math.min(geo.W, geo.H) * 0.42 * (geo.ringScale || 1), dpr = vis.cv.width / vis.W;
       const half = R * 1.06, D = Math.ceil(half * 2 * dpr);
       const key = D + '|' + P.highlight.join() + P.pitchColors.map((c) => c.join()).join();
       let c = this.cache;
