@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=7" />
+  <link rel="stylesheet" href="lumen.css?v=8" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -104,6 +104,10 @@
       <label><input type="checkbox" data-layer="syn" checked /> 공감각 색·모양 <span class="en">Synesthesia</span></label>
       <label><input type="checkbox" data-layer="mask" checked /> 밝은 곳 피하기 <span class="en">Protect bright areas</span></label>
       <label><input type="checkbox" data-layer="blur" /> 배경 흐리게 <span class="en">Soft background</span></label>
+      <div class="listen">
+        <span>듣기 <span class="en">Listening</span><b id="listenInfo"></b></span>
+        <button type="button" id="listenOpen">고치기 · Fix</button>
+      </div>
       <p class="gest-hint">화면을 누르고 있으면 빛이 끌려오고, 톡 치면 밀려나요. <span class="en">Hold to pull light, tap to push.</span></p>
       <button type="button" id="gestClear" disabled>손짓 지우기 · Clear (0)</button>
     </div>
@@ -126,6 +130,43 @@
         <button type="button" data-l="save">LRC 저장</button>
         <button type="button" data-l="clear">지우기</button>
         <button value="close">닫기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="listenDlg">
+    <form method="dialog">
+      <h2>듣기 고치기 <span class="en">Fix listening</span></h2>
+      <p class="hint">빛이 박과 어긋나 보일 때만 고치면 됩니다. 고친 값은 이 기기에 기억해 두었다가 같은 곡을 열 때 다시 씁니다.
+        <span class="en">Only if the light feels off the beat. Saved on this device for this song.</span></p>
+      <div class="beatview">
+        <button type="button" class="play" id="lisPlay" aria-label="재생 · Play">
+          <svg viewBox="0 0 24 24" class="i-play"><path d="M8 5v14l11-7z" /></svg>
+          <svg viewBox="0 0 24 24" class="i-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+        </button>
+        <div id="lisDots" aria-hidden="true"></div>
+        <label class="clk"><input type="checkbox" id="lisClick" /> 딸깍 소리 <span class="en">Click</span></label>
+      </div>
+      <div class="lrow">
+        <span class="k">빠르기 <span class="en">Tempo</span></span>
+        <button type="button" data-k="half" title="절반 빠르기 · Half">÷2</button>
+        <b id="lisBpm"></b>
+        <button type="button" data-k="double" title="두 배 빠르기 · Double">×2</button>
+        <span class="k">박자 <span class="en">Meter</span></span>
+        <button type="button" data-k="m4">4/4</button>
+        <button type="button" data-k="m3">3/4</button>
+      </div>
+      <button type="button" id="lisTap"><b>마디의 첫 박마다 누르기</b><span class="en">Tap on every first beat · Space</span></button>
+      <p class="status" id="lisStatus"></p>
+      <div class="vox">
+        <span><b>보컬만 있는 파일</b> <span class="en">Vocal stem · 선택</span>
+          <small id="lisVoxName">Suno 스템의 Vocals를 넣으면 멜로디가 훨씬 정확해집니다. 소리는 원곡 그대로예요.</small></span>
+        <button type="button" data-k="vox">고르기 · Choose</button>
+        <button type="button" data-k="voxoff" hidden>빼기 · Remove</button>
+      </div>
+      <div class="row">
+        <button type="button" data-k="reset">처음 판단으로 · Reset</button>
+        <button value="close" class="primary">닫기 · Close</button>
       </div>
     </form>
   </dialog>
@@ -171,15 +212,15 @@
   </div>
   <div id="dropHint" hidden>여기에 놓기 · Drop files</div>
 
-  <script src="analysis.js?v=2"></script>
+  <script src="analysis.js?v=3"></script>
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=2"></script>
   <script src="cosmos.js?v=3"></script>
   <script src="ring.js?v=2"></script>
   <script src="nebula.js?v=3"></script>
   <script src="fluid.js?v=2"></script>
-  <script src="terrain.js?v=1"></script>
+  <script src="terrain.js?v=2"></script>
   <script src="render.js?v=13"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

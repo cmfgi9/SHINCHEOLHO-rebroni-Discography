@@ -198,3 +198,42 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 #presetRow button.on { border-color: var(--accent); background: rgba(255, 255, 255, 0.12); box-shadow: 0 0 0 1px var(--accent) inset; }
 #layersPop { max-height: calc(100vh - 120px); overflow-y: auto; }
 #presetRow { width: min(340px, calc(100vw - 76px)); }
+
+/* 듣기 고치기 */
+.pop .listen { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; margin-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.pop .listen b { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; opacity: 0.8; }
+.pop .listen button { flex: none; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+.pop .listen button:hover { border-color: var(--accent); }
+#listenDlg { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+#listenDlg .hint .en { display: block; }
+#listenDlg .beatview { display: flex; align-items: center; gap: 16px; margin: 4px 0 14px; }
+#listenDlg .beatview .play { padding: 0; border-color: var(--accent); border-radius: 50%; }
+#lisDots { flex: 1; display: flex; align-items: center; justify-content: center; gap: 16px; height: 34px; }
+#lisDots i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); }
+#lisDots i:first-child { width: 24px; height: 24px; }
+#lisDots i.on { background: var(--accent); border-color: var(--hi); box-shadow: 0 0 14px var(--accent); }
+#lisDots.none i { opacity: 0.3; border-style: dashed; }
+#listenDlg .clk { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+#listenDlg .clk input { accent-color: var(--accent); }
+#listenDlg .clk .en, #listenDlg .lrow .en, #listenDlg .vox .en { display: inline; }
+#listenDlg .lrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 12px; }
+#listenDlg .lrow .k { font-size: 13px; }
+#listenDlg .lrow .k:not(:first-child) { margin-left: auto; }
+#listenDlg .lrow b { min-width: 74px; text-align: center; font: 500 16px var(--ui); font-variant-numeric: tabular-nums; }
+#listenDlg button.on { border-color: var(--accent); background: rgba(255, 255, 255, 0.1); }
+#listenDlg button:disabled { opacity: 0.35; cursor: default; }
+#lisTap { display: block; width: 100%; padding: 16px 12px; border-radius: 12px; border-color: var(--accent); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#lisTap b { display: block; font: 600 16px var(--kr); }
+#lisTap.hit { background: rgba(255, 255, 255, 0.18); }
+#listenDlg .vox { display: flex; align-items: center; gap: 8px; padding: 12px 0; margin-bottom: 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14px; }
+#listenDlg .vox > span { flex: 1; min-width: 0; }
+#listenDlg .vox small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; opacity: 0.72; overflow-wrap: anywhere; }
+#listenDlg .vox button { flex: none; }
+@media (max-width: 480px) {
+  #listenDlg { padding: 20px 18px; }
+  #lisDots { gap: 12px; }
+  #listenDlg .lrow .k { flex: 0 0 92px; }
+  #listenDlg .lrow .k:not(:first-child) { margin-left: 0; }
+  #listenDlg .vox { flex-wrap: wrap; }
+  #listenDlg .vox > span { flex: 1 0 100%; }
+}
