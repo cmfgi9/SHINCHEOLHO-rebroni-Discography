@@ -79,9 +79,9 @@
     draw(vis, t, geo, dyn) {
       const A = this.A, ctx = vis.ctx, P = vis.P;
       if (!A) return;
-      const T = this.tension(t), land = vis.preset === 'terrain' && vis.layers.terrain;
-      if (land) geo = { ...geo, cy: geo.H * 0.32 }; // 소리 지형에서는 골짜기를 가리지 않게 지평선 위에 해처럼
-      const side = Math.min(geo.W, geo.H) * (land ? 0.72 : 1);
+      const T = this.tension(t), land = vis.lift; // 소리 지형에서는 골짜기를 가리지 않게 지평선 위에 해처럼(1). 장면이 넘어가는 동안은 그 사이(0~1)
+      if (land) geo = { ...geo, cy: land < 1 ? geo.cy + (geo.H * 0.32 - geo.cy) * land : geo.H * 0.32 };
+      const full = Math.min(geo.W, geo.H), side = full * (land ? 1 - 0.28 * land : 1), rest = full * (vis.liftTo ? 0.72 : 1);
       // 가운데 숨: 팽팽하면 작고 밝게 모이고, 풀리면 크고 옅게 퍼진다
       const br = side * (0.5 - 0.27 * T);
       ctx.globalAlpha = (0.1 + 0.16 * T) * (0.45 + 0.75 * dyn) * (vis.bgCur >= 0 ? 0.5 : 1);
@@ -90,7 +90,7 @@
       for (let i = 0; i < this.visits.length; i++) {
         const v = this.visits[i], back = v.nth > 1;
         if (t < v.t0 - (back ? COME : 0)) break;
-        if (t < v.t1 + GO) this._bloom(vis, t, v, geo, dyn, T, side);
+        if (t < v.t1 + GO) this._bloom(vis, t, v, geo, dyn, T, side, rest);
       }
     }
 
@@ -150,7 +150,7 @@
       return F.img;
     }
 
-    _bloom(vis, t, v, geo, dyn, T, side) {
+    _bloom(vis, t, v, geo, dyn, T, side, rest) {
       const ctx = vis.ctx, P = vis.P, F = this.flowers[v.g], A = this.A, back = v.nth > 1, u = geo.u;
       let part = v.parts[0];
       for (const s of v.parts) if (t >= s.t0) part = s;
@@ -168,7 +168,7 @@
       const base = side * (tall ? (v.chorus ? 0.5 : 0.46) : (v.chorus ? 0.39 : 0.33) + (pic ? 0.03 : 0)); // 아래 꽃잎이 가사 줄을 덮지 않는 크기
       const size = base * (1 - 0.15 * T) * (1 + 0.1 * pop + (back ? 0.35 * (1 - arrive) : 0) + 0.25 * smooth(gone) + 0.03 * vis.motion.kick(t));
       const col = v.chorus ? P.accent : P.pitchColors[F.pc], hot = P.highlight; // 같은 구간 = 같은 색
-      const img = this._images(vis, F, col, hot, base, u);
+      const img = this._images(vis, F, col, hot, (base * rest) / side, u); // 옮겨 가는 동안 크기마다 새로 그리지 않게 도착할 크기로
       const drawn = back || t > v.t1 || part !== v.parts[0] ? 1 : now; // 처음이면 부른 데까지만
       const power = alpha * (0.6 + 0.55 * dyn) * (v.chorus ? 1 : 0.8), half = Math.PI / k;
 

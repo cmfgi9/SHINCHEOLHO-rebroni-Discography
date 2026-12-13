@@ -110,6 +110,8 @@
       this.liveTouches = null; // 지금 누르고 있는 손짓(기록하지 않을 때, 미리 보기만)
       this.touchesPx = [];
       this.preset = 'cosmos'; // 장면(프리셋) — 층 구성 + 장면별 표현 조정(성운 밝기·나이테 위치)
+      this.show = null;       // 빛의 연출가(MV.Show) — 있으면 구간마다 그림 층과 프리셋을 대신 고른다
+      this.lift = this.liftTo = 0; // 돌아오는 꽃을 지평선 위로 올린 정도(소리 지형 = 1)와 옮겨 갈 자리
       this.reset();
       this.resize();
       if (!this.offline) addEventListener('resize', () => this.resize());
@@ -137,6 +139,8 @@
       this.secIdx = -1;
       this.dissolved = new Set();
       this.orb = { y: 0, a: 0, init: false };
+      this.orbIn = null;  // 악보가 나타나거나 사라지는 동안, 들어오는 장면의 구슬(음의 자리가 달라 따로 움직인다)
+      this.awake = {};    // 연출가: 지금 움직이고 있는 흐르는 그림(성운·유체)
       this.hueNow = 0;    // 공감각: 지금 부르는 음 높이 → 색상 회전(도)
       this.brightS = 0.5; // 음색 밝기(부드럽게)
     }
@@ -166,9 +170,16 @@
     setFixedSize(s) { this.fixed = s; this.resize(); }
     get maxParts() { return this.lite ? 700 : 1500; }
     // 화면 구성(켜고 끈 층 등) — 내보내기용 시각화에 그대로 옮기고, 이후 프리셋의 바탕
-    getScene() { return { layers: { ...this.layers }, preset: this.preset, scoreDensity: this.scoreDensity, motion: this.motion.mode, bgLight: this.bgLight }; }
-    setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; if (sc && sc.scoreDensity) this.scoreDensity = sc.scoreDensity; if (sc && sc.motion) this.motion.mode = sc.motion; if (sc && sc.bgLight) this.bgLight = sc.bgLight; }
+    getScene() { return { layers: { ...this.layers }, preset: this.preset, scoreDensity: this.scoreDensity, motion: this.motion.mode, bgLight: this.bgLight, show: this.show }; }
+    setScene(sc) { if (sc && 'show' in sc) this.setShow(sc.show); if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; if (sc && sc.scoreDensity) this.scoreDensity = sc.scoreDensity; if (sc && sc.motion) this.motion.mode = sc.motion; if (sc && sc.bgLight) this.bgLight = sc.bgLight; }
     get bgK() { return this.bgs.length ? (this.bgLight === 'full' ? 1 : this.bgLight === 'bright' ? 0.6 : 0) : 0; } // 배경을 덮는 어둠을 걷어 내는 정도
+    setShow(show) { if (!show) this.awake = {}; this.show = show || null; this.orbIn = null; } // 고치는 동안 지금 흐르는 그림은 끊기지 않게 둔다
+    // 연출에 나올 WebGL 그림(유체·지형)을 미리 만들어 둔다 — 재생하다 처음 나오는 순간 멈칫하지 않게
+    warmUp() {
+      const A = this.A, has = (k) => A && this.show && this.show.cues.some((c) => c.look === k);
+      if (has('fluid') && !(this.fluid && this.fluid.tried)) { if (!this.fluid) this.fluid = new MV.Fluid(this.lite); this.fluid.update(this, 0, 0, A, null, null, []); }
+      if (has('terrain') && !(this.terrain && this.terrain.A === A)) { if (!this.terrain) this.terrain = new MV.Terrain(this.lite); this.terrain.draw(this, 0, 0, A, this._sheet('fadeCv', this.ctx)); this.terrain.reset(); }
+    }
     setAspect(a) { this.aspect = a || 0; this.resize(); }
     dispose() { if (this.fluid) this.fluid.dispose(); if (this.terrain) this.terrain.dispose(); this.fluid = this.terrain = null; }
 
@@ -511,6 +522,32 @@
 
     /* ---- 한 프레임 ---- */
     frame(t, dt) {
+      const keep = this.layers, preset = this.preset;
+      try { this._frame(t, dt, this.A && this.show ? this.show.at(t) : null); }
+      finally { this.layers = keep; this.preset = preset; } // 연출가가 갈아입힌 층을 되돌린다 (메뉴에서 고른 것은 그대로)
+    }
+
+    /* 장면 하나가 이 프레임에 그릴 것. look이 없으면 메뉴에서 고른 층 그대로, 있으면 그림 층만 그 장면의 것으로
+     * (가사·공감각 같은 스타일과 손으로 얹은 악보는 고른 대로 남는다) */
+    _scene(look, geo, user, preset) {
+      const A = this.A, layers = look ? { ...user, ...MV.LOOKS[look], score: look === 'score' || user.score } : user;
+      const s = { layers, preset: look || preset, geo, sg: null };
+      this._wear(s);
+      // 악보: 음의 자리(지금 위치·높이·빠르기)를 악보에 맞춘다 — 별자리로 가는 실·음표의 빛 가루도 따라온다
+      if (A && layers.score) { const g = (s.sg = this.score.geo(this)); s.geo = { ...geo, playX: g.playX, pps: g.pps, Y: g.Y }; }
+      s.lift = s.preset === 'terrain' && layers.terrain ? 1 : 0;
+      s.on = {
+        terrain: !!A && layers.terrain, fluid: !!A && layers.fluid, nebula: !!A && layers.nebula, cosmos: !!A && layers.cosmos, ring: !!A && layers.ring,
+        rays: !(s.sg && s.sg.big), // 악보 장면은 악보와 가사만
+        motif: !!A && layers.motif && s.preset !== 'score' && s.preset !== 'archive', // 악보·나이테는 그 그림만
+        harmony: !!A && layers.harmony, rhythm: !!A && layers.rhythm, melody: !!A && layers.melody && !s.sg, particles: layers.particles, score: !!s.sg,
+      };
+      return s;
+    }
+    _wear(s) { this.layers = s.layers; this.preset = s.preset; }
+
+    // st: 연출가가 정한 지금 장면 { look, was, e } — 없으면 메뉴에서 고른 장면 하나
+    _frame(t, dt, st) {
       const ctx = this.ctx, W = this.W, H = this.H, P = this.P, A = this.A;
       dt = clamp(dt, 0, 0.1);
       // 움직임 시간: 장식은 mdt만큼, 소리를 따라가는 것(강약·색·가사·악보)은 dt만큼 나아간다
@@ -536,16 +573,29 @@
       }
 
       const lo = A ? A.pitchRange[0] : 55, hi = A ? A.pitchRange[1] : 79;
-      const geo = {
+      const geo0 = {
         W, H, secLevel,
         cx: W * 0.5, cy: H * 0.42, R: Math.min(W, H) * (0.27 + 0.025 * s.energy),
         playX: W * 0.4, pps: W / 9.5, u: clamp(Math.min(W, H) / 800, 0.6, 1.6),
         Y: (m) => H * 0.64 - ((m - lo) / (hi - lo)) * H * 0.46,
       };
-      // 악보: 음의 자리(지금 위치·높이·빠르기)를 악보에 맞춘다 — 별자리로 가는 실·음표의 빛 가루도 따라온다
-      const scoreOn = !!A && this.layers.score;
-      const sg = scoreOn ? this.score.geo(this) : null;
-      if (sg) { geo.playX = sg.playX; geo.pps = sg.pps; geo.Y = sg.Y; }
+      /* 장면: 보통은 하나(Y). 연출가가 장면을 넘기는 동안만 나가는 장면(X)이 함께 있다 —
+       * 두 장면에 다 있는 층은 그대로 이어지고, 한쪽에만 있는 층은 나가는 만큼 흐려지고 들어오는 만큼 짙어진다 */
+      const user = this.layers, preset = this.preset, e = st ? st.e : 1;
+      const X = st && st.was ? this._scene(st.was, geo0, user, preset) : null, Y = this._scene(st && st.look, geo0, user, preset);
+      const now = X && e < 0.5 ? X : Y, geo = now.geo; // 박·음표가 일으키는 빛은 더 많이 보이는 장면을 따른다
+      const both = { ...Y.on }, outs = {}, ins = {};
+      if (X) for (const k in both) {
+        both[k] = X.on[k] && Y.on[k] && (k !== 'score' || X.sg.big === Y.sg.big);
+        outs[k] = X.on[k] && !both[k];
+        ins[k] = Y.on[k] && !both[k];
+      }
+      this._wear(now);
+      // 음의 자리가 다른 두 장면(악보가 나타나거나 사라짐)은 구슬도 따로 움직인다
+      if (X && (X.sg ? (Y.sg ? X.sg.big !== Y.sg.big : true) : !!Y.sg)) this.orbIn = this.orbIn || { y: 0, a: 0, init: false };
+      else if (this.orbIn) { this.orb = this.orbIn; this.orbIn = null; }
+      const orbX = this.orb, orbY = this.orbIn || this.orb;
+
       // 손짓: 기록된 것(곡 시각) + 지금 누르는 것
       const tu = (this.gestures.length ? MV.gestureAt(this.gestures, t) : []).concat(this.liveTouches || []);
       this.touchesPx = tu.map((g) => ({ x: g.u * W, y: g.v * H, kind: g.kind, s: g.s, age: g.age || 0 }));
@@ -558,87 +608,54 @@
       this._drawBg(dyn);
       // 소리 지형: 배경은 지평선 너머 하늘, 지형은 보통 합성으로 덮는다(WebGL을 못 쓰면 성운으로 대신)
       let terrOn = false;
-      if (A && this.layers.terrain) {
+      if (both.terrain || outs.terrain || ins.terrain) {
         if (!this.terrain) this.terrain = new MV.Terrain(this.lite);
         // 밝은 곳 피하기: 산도 얼굴처럼 밝은 곳에선 비쳐 보이게 따로 그려 덜어 낸 뒤 얹는다
-        const tm = this.layers.mask && this.bgCur >= 0;
-        let g = ctx;
-        if (tm) {
-          if (!this.terrCv || this.terrCv.width !== this.cv.width || this.terrCv.height !== this.cv.height) {
-            this.terrCv = document.createElement('canvas');
-            this.terrCv.width = this.cv.width; this.terrCv.height = this.cv.height;
-            this.terrCtx = this.terrCv.getContext('2d');
-          }
-          g = this.terrCtx;
-          g.setTransform(1, 0, 0, 1, 0, 0);
-          g.clearRect(0, 0, this.terrCv.width, this.terrCv.height);
-          g.setTransform(ctx.getTransform());
-        }
+        const tm = this.layers.mask && this.bgCur >= 0, w = outs.terrain ? 1 - e : ins.terrain ? e : 1;
+        const g = tm ? this._sheet('terrCv', ctx) : ctx;
+        if (!tm) ctx.globalAlpha = w;
         this.terrain.draw(this, t, dt, A, g);
+        ctx.globalAlpha = 1;
         terrOn = this.terrain.ok;
         if (tm && terrOn) {
           this._applyMask(g, dyn);
           ctx.save();
           ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = w;
           ctx.drawImage(this.terrCv, 0, 0);
           ctx.restore();
         }
       }
 
       // 밝은 배경: 빛 아래에 옅은 그늘을 깔아야 빛이 보인다
-      if (A && this.layers.melody && !scoreOn) this._shadeMelody(t, geo);
+      if (both.melody) this._shadeMelody(t, geo);
+      else if (outs.melody) this._shadeMelody(t, X.geo, 1 - e);
+      else if (ins.melody) { this.orb = orbY; this._shadeMelody(t, Y.geo, e); this.orb = orbX; }
 
       // 2. 빛 (더하기 합성) — 밝은 곳 피하기가 켜져 있으면 빛만 따로 그려 밝기 지도로 덜어 낸 뒤 얹는다
       const useMask = this.layers.mask && this.bgCur >= 0;
       const main = ctx;
-      if (useMask) {
-        if (!this.lightCv || this.lightCv.width !== this.cv.width || this.lightCv.height !== this.cv.height) {
-          this.lightCv = document.createElement('canvas');
-          this.lightCv.width = this.cv.width; this.lightCv.height = this.cv.height;
-          this.lightCtx = this.lightCv.getContext('2d');
-        }
-        const g = this.lightCtx;
-        g.setTransform(1, 0, 0, 1, 0, 0);
-        g.clearRect(0, 0, this.lightCv.width, this.lightCv.height);
-        g.setTransform(main.getTransform());
-        this.ctx = g;
-      }
+      if (useMask) this.ctx = this._sheet('lightCv', main);
       this.ctx.globalCompositeOperation = 'lighter';
       const rayTarget = A && (climax || secLevel > 0.78) ? 1 : 0;
       this.rayI += (rayTarget - this.rayI) * Math.min(1, dt * 0.8);
-      // 빛의 유체: 이 기기에서 WebGL을 못 쓰면 성운으로 대신
-      let nebOn = this.layers.nebula || (A && this.layers.terrain && !terrOn);
-      if (A && this.layers.fluid) {
-        if (!this.fluid) this.fluid = new MV.Fluid(this.lite);
-        this.fluid.update(this, t, mdt, A, s, geo, this.touchesPx);
-        if (this.fluid.ok) this.fluid.draw(this, this.preset === 'fluid' ? 1.7 : 0.8);
-        else nebOn = true;
+      const c = { t, dt, mdt, s, dyn, terrOn, P };
+      if (st) this._rouse(st, c, geo0);
+      this.liftTo = Y.lift;
+      this.lift = X && both.motif ? X.lift + (Y.lift - X.lift) * e : Y.lift;
+      this._light(c, both, geo, true);
+      if (X) {
+        const one = (S, on, w, orb) => {
+          this._wear(S);
+          this.orb = orb;
+          this.lift = this.liftTo = S.lift;
+          this._blend(w, 'lighter', () => this._light(c, on, S.geo, false));
+        };
+        one(X, outs, 1 - e, orbX);
+        one(Y, ins, e, orbY);
+        this._wear(now);
+        this.orb = orbX;
       }
-      if (A && nebOn) {
-        const NS = Math.min(W, H) * 0.62;
-        this.nebula.update(t, mdt, A, s, this.touchesPx.map((g) => ({ x: (g.x - geo.cx) / NS, y: (g.y - geo.cy) / NS, kind: g.kind, s: g.s, age: g.age })), mo);
-        this.nebula.draw(this, geo);
-      }
-      if (terrOn) this.terrain.drawRibbon(this, t, dyn);
-      if (A && this.layers.cosmos) this.cosmos.draw(this, t, dt, geo, s, dyn);
-      if (A && this.layers.ring) {
-        // 나이테 장면 + 세로 화면: 얼굴(위쪽)을 비켜 아래로 내리고 조금 작게
-        const rg = this.preset === 'archive' && H > W * 1.2 ? { ...geo, cy: H * 0.58, ringScale: 0.9 } : geo;
-        this.ring.draw(this, t, rg, dyn);
-      }
-      if (this.rayI > 0.01 && !(sg && sg.big)) this._drawRays(geo, dyn); // 악보 장면은 악보와 가사만
-      const motif = A && this.layers.motif && this.preset !== 'score' && this.preset !== 'archive'; // 악보·나이테는 그 그림만
-      if (motif) this.motif.draw(this, t, geo, dyn);
-      // 화음이 팽팽하면 별자리도 모이고, 풀리면 벌어진다
-      if (A && this.layers.harmony) this._drawHarmony(motif ? { ...geo, R: geo.R * (1.08 - 0.2 * this.motif.tension(t)) } : geo, s, dt, dyn);
-      if (A && this.layers.rhythm) this._drawRings(t, geo, dyn);
-      if (A && this.layers.melody && !scoreOn) this._drawMelody(t, geo, s, dt, dyn);
-      if (A && this.layers.rhythm) { this._drawHorizon(t, dyn); this._drawTwinkles(t); }
-      this._ambient(mdt, dyn, A);
-      this._updateParts(mdt);
-      if (this.layers.particles) this._drawParts();
-      if (this.flash > 0.01) { this.ctx.fillStyle = rgba(P.primary, 0.07 * this.flash); this.ctx.fillRect(0, 0, W, H); }
-      if (this.sweep) this._drawSweep(t);
       if (useMask) {
         this._applyMask(this.ctx, dyn);
         this.ctx = main;
@@ -651,16 +668,106 @@
 
       // 악보: 읽는 그림이라 밝은 곳 피하기로 덜어 내지 않고, 옅은 그늘 위에 빛 다음으로 그린다
       ctx.globalCompositeOperation = 'source-over';
-      if (scoreOn) this.score.draw(this, t, sg, s, dt, dyn);
+      if (both.score) this.score.draw(this, t, now.sg, s, dt, dyn);
+      if (outs.score) this._blend(1 - e, 'source-over', () => this.score.draw(this, t, X.sg, s, dt, dyn));
+      if (ins.score) { this.orb = orbY; this._blend(e, 'source-over', () => this.score.draw(this, t, Y.sg, s, dt, dyn)); this.orb = orbX; }
 
       // 3. 글자 (보통 합성)
       ctx.globalCompositeOperation = 'source-over';
       if (this.layers.lyrics) this._drawLyrics(t, dyn);
       if (this.sweep) this._drawSectionLabel(t);
-      if (A && this.layers.cosmos) this.cosmos.drawCaption(this, t);
+      if (both.cosmos || outs.cosmos || ins.cosmos) this.cosmos.drawCaption(this, t, outs.cosmos ? 1 - e : ins.cosmos ? e : 1);
 
       this.prevT = t;
       this.lastT = t;
+    }
+
+    /* 빛 층. on에 든 것만 그린다. main = 프레임마다 한 번만 하는 것(빛 가루 움직이기·번쩍임·전환 빛)까지 */
+    _light(c, on, geo, main) {
+      const { t, dt, mdt, s, dyn, terrOn } = c, W = this.W, H = this.H, A = this.A;
+      // 빛의 유체: 이 기기에서 WebGL을 못 쓰면 성운으로 대신
+      let nebOn = on.nebula || (on.terrain && !terrOn);
+      if (on.fluid) {
+        this._flowFluid(c, geo);
+        if (this.fluid.ok) this.fluid.draw(this, this.preset === 'fluid' ? 1.7 : 0.8);
+        else nebOn = true;
+      }
+      if (nebOn) {
+        this._flowNebula(c, geo);
+        this.nebula.draw(this, geo);
+      }
+      if (on.terrain && terrOn) this.terrain.drawRibbon(this, t, dyn);
+      if (on.cosmos) this.cosmos.draw(this, t, dt, geo, s, dyn);
+      if (on.ring) {
+        // 나이테 장면 + 세로 화면: 얼굴(위쪽)을 비켜 아래로 내리고 조금 작게
+        const rg = this.preset === 'archive' && H > W * 1.2 ? { ...geo, cy: H * 0.58, ringScale: 0.9 } : geo;
+        this.ring.draw(this, t, rg, dyn);
+      }
+      if (on.rays && this.rayI > 0.01) this._drawRays(geo, dyn);
+      if (on.motif) this.motif.draw(this, t, geo, dyn);
+      // 화음이 팽팽하면 별자리도 모이고, 풀리면 벌어진다
+      if (on.harmony) this._drawHarmony(this.layers.motif && this.preset !== 'score' && this.preset !== 'archive' ? { ...geo, R: geo.R * (1.08 - 0.2 * this.motif.tension(t)) } : geo, s, dt, dyn);
+      if (on.rhythm) this._drawRings(t, geo, dyn);
+      if (on.melody) this._drawMelody(t, geo, s, dt, dyn);
+      if (on.rhythm) { this._drawHorizon(t, dyn); this._drawTwinkles(t); }
+      if (main) {
+        this._ambient(mdt, dyn, A);
+        this._updateParts(mdt);
+      }
+      if (on.particles) this._drawParts();
+      if (!main) return;
+      if (this.flash > 0.01) { this.ctx.fillStyle = rgba(c.P.primary, 0.07 * this.flash); this.ctx.fillRect(0, 0, W, H); }
+      if (this.sweep) this._drawSweep(t);
+    }
+    _flowFluid(c, geo) {
+      if (!this.fluid) this.fluid = new MV.Fluid(this.lite);
+      this.fluid.update(this, c.t, c.mdt, this.A, c.s, geo, this.touchesPx);
+    }
+    _flowNebula(c, geo) {
+      const NS = Math.min(this.W, this.H) * 0.62;
+      this.nebula.update(c.t, c.mdt, this.A, c.s, this.touchesPx.map((g) => ({ x: (g.x - geo.cx) / NS, y: (g.y - geo.cy) / NS, kind: g.kind, s: g.s, age: g.age })), this.motion);
+    }
+    /* 연출가: 흐르는 그림은 쉬다가 나올 때마다 새로 시작하되, 보이기 조금 전부터 미리 움직여 둔다
+     * (예전 모습이 그대로 남아 있거나 텅 빈 채로 나타나지 않게) */
+    _rouse(st, c, geo) {
+      const next = this.show.soon(c.t);
+      for (const k of ['fluid', 'nebula']) {
+        const seen = st.look === k || st.was === k, warm = !seen && next === k;
+        if ((seen || warm) && !this.awake[k]) { if (k === 'nebula') this.nebula.reset(); else if (this.fluid) this.fluid.reset(); }
+        this.awake[k] = seen || warm;
+        if (warm) { if (k === 'fluid') this._flowFluid(c, geo); else this._flowNebula(c, geo); }
+      }
+    }
+
+    // 화면과 같은 크기의 빈 그림판 (이름마다 하나씩 두고 다시 쓴다)
+    _sheet(name, like) {
+      const g0 = name + 'Ctx';
+      if (!this[name] || this[name].width !== this.cv.width || this[name].height !== this.cv.height) {
+        this[name] = document.createElement('canvas');
+        this[name].width = this.cv.width; this[name].height = this.cv.height;
+        this[g0] = this[name].getContext('2d');
+      }
+      const g = this[g0];
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, this[name].width, this[name].height);
+      g.setTransform(like.getTransform());
+      return g;
+    }
+    // 따로 그린 뒤(paint) w만큼만 얹는다
+    _blend(w, op, paint) {
+      const to = this.ctx, g = this._sheet('fadeCv', to);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = op;
+      this.ctx = g;
+      paint();
+      this.ctx = to;
+      if (w <= 0.002) return;
+      to.save();
+      to.setTransform(1, 0, 0, 1, 0, 0);
+      to.globalCompositeOperation = op;
+      to.globalAlpha = w;
+      to.drawImage(this.fadeCv, 0, 0);
+      to.restore();
     }
 
     _drawBg(dyn) {
@@ -894,8 +1001,8 @@
       }
     }
 
-    _shadeMelody(t, geo) {
-      const k = clamp((this.P.mood.lum - 0.2) / 0.35, 0, 1) * (1 - 0.8 * this.bgK); // 배경을 밝게 볼 때는 얼굴·하늘에 얼룩이 지지 않게 걷는다
+    _shadeMelody(t, geo, w = 1) {
+      const k = clamp((this.P.mood.lum - 0.2) / 0.35, 0, 1) * (1 - 0.8 * this.bgK) * w; // 배경을 밝게 볼 때는 얼굴·하늘에 얼룩이 지지 않게 걷는다
       if (k <= 0.02) return;
       const ctx = this.ctx, A = this.A, X = (tt) => geo.playX + (tt - t) * geo.pps;
       const sh = this._shadeSprite();

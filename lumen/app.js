@@ -184,8 +184,10 @@
       st.released = src.released || null;
       st.fresh = false;
       st.fix = fixStore.get(st.key);
+      dir.saved = showStore.get(st.key);
       st.A = composeAnalysis();
       vis.setAnalysis(st.A);
+      updShow();
       vis.gestures = []; updGest();
       const saved = lyrStore.get(st.key); // 직접 넣은 가사 → 전에 맞춰 둔 가사 → 앨범에 등록된 가사
       if (st.pending != null) setLyricsText(st.pending, true);
@@ -399,29 +401,32 @@
   /* ---------- 듣기 고치기 ----------
    * 자동으로 읽은 박·마디가 어긋난 곡을 사람이 바로잡는다: 빠르기 ÷2·×2, 박자표, 마디 첫 박 누르기, 보컬만 있는 파일.
    * 무거운 분석은 그대로 두고 MV.retime()으로 박·마디·구간만 다시 정한다. 곡별로 이 기기에 기억(rebroni-lumen-beats, 보컬 파일은 기억하지 않음) */
-  const FIX_KEY = 'rebroni-lumen-beats';
-  const fixStore = {
-    all() { try { return JSON.parse(localStorage.getItem(FIX_KEY)) || {}; } catch (e) { return {}; } },
-    get(k) { const v = this.all()[k]; return v ? v.fix : null; },
-    set(k, fix) {
+  const songStore = (KEY, field) => ({ // 곡별로 이 기기에 기억 (최대 200곡, null이면 지움)
+    all() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } },
+    get(k) { const v = this.all()[k]; return v ? v[field] : null; },
+    set(k, v) {
       const all = this.all();
-      if (fix) all[k] = { fix, t: Date.now() }; else delete all[k];
+      if (v) all[k] = { [field]: v, t: Date.now() }; else delete all[k];
       for (const old of Object.keys(all).sort((a, b) => all[b].t - all[a].t).slice(200)) delete all[old];
-      try { localStorage.setItem(FIX_KEY, JSON.stringify(all)); } catch (e) { /* 저장 공간 부족 */ }
+      try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* 저장 공간 부족 */ }
     },
-  };
+  });
+  const fixStore = songStore('rebroni-lumen-beats', 'fix');
   const lisDlg = $('#listenDlg');
   const beatWord = (A) => (A.byHand ? '손으로 맞춤 · Set by hand'
     : !A.hasBeat ? '박을 찾지 못했어요 · No clear beat'
       : Math.min(A.beatConf, A.barConf) >= 0.6 ? '또렷함 · Clear'
         : A.barConf < 0.35 ? '첫 박이 흐릿함 · Bar start unsure' : '대체로 맞음 · Fair');
-  function composeAnalysis() { // 원곡 분석 + (보컬 파일) + (손으로 고친 값)
-    const f = st.fix;
-    return st.voice ? MV.withVoice(st.base, st.voice.V, f) : f ? MV.retime(st.base, f) : st.base;
+  function composeAnalysis() { // 원곡 분석 + (보컬 파일) + (손으로 고친 박) + (손으로 고친 구간)
+    const f = st.fix, A = (st.auto = st.voice ? MV.withVoice(st.base, st.voice.V, f) : f ? MV.retime(st.base, f) : st.base);
+    const M = savedMarks(A), B = M ? MV.withSections(A, MV.makeSections(A, M)) : A;
+    dir.looks = MV.planShow(B, M ? M.map((m) => m.look) : []);
+    return B;
   }
   function refreshAnalysis() {
     const A = (st.A = composeAnalysis());
     vis.setAnalysis(A);
+    updShow();
     // 글만 넣은 가사는 노래 구절에 맞춘 것이라, 멜로디가 바뀌면 다시 놓는다
     if (st.lines.length) applyLyrics(st.timed ? st.lines : MV.autoAlign(st.lines.map((l) => l.text), A), st.timed);
     updSongInfo();
@@ -430,6 +435,78 @@
     drawTimeline();
     updListen();
   }
+
+  /* ---------- 빛의 연출가 ----------
+   * 구간마다 장면을 바꾼다. 처음에는 MV.planShow가 저절로 고르고, 하나라도 손대면 그 곡의 구간·장면 목록을 통째로 기억한다
+   * (rebroni-lumen-show: { g: 박 눈금, m: [[시작 초, 묶음, 후렴 1|0, 장면], …] }) — 나중에 자동 판단이 달라져도 고른 것이 남는다 */
+  const dir = { on: false, looks: [], saved: null };
+  const showStore = songStore('rebroni-lumen-show', 'show');
+  const gridSig = (A) => (A.hasBeat ? [A.bpm.toFixed(1), A.meter, (A.beats.find((_, k) => A.downbeat[k]) || 0).toFixed(2)].join('|') : '-');
+  function savedMarks(A) {
+    const v = dir.saved;
+    if (!v || !Array.isArray(v.m) || !v.m.length) return null;
+    const moved = v.g !== gridSig(A), out = []; // 그 뒤에 박을 고쳤으면 구간의 시작도 새 첫 박으로 옮긴다
+    for (const [t, group, c, look] of v.m) {
+      const t0 = !out.length ? 0 : moved ? MV.nearBar(A, t) : t;
+      if (out.length && (t0 < out[out.length - 1].t0 + 1 || t0 > A.duration - 1)) continue;
+      out.push({ t0, group, chorus: !!c, look: MV.LOOKS[look] ? look : null });
+    }
+    return out;
+  }
+  const packMarks = (M) => ({ g: gridSig(st.A), m: M.map((m) => [Math.round(m.t0 * 1000) / 1000, m.group, m.chorus ? 1 : 0, m.look]) });
+  // 판에서 고친 목록을 받아 그리고 기억한다. cut = 구간의 이름·경계도 바뀌었는지(그때만 구간을 다시 잰다)
+  function editShow(M, cut) {
+    dir.saved = packMarks(M);
+    if (cut) { refreshAnalysis(); dir.saved = packMarks(MV.marksOf(st.A, dir.looks)); } // 비워 둔 장면이 채워진 뒤
+    else { dir.looks = M.map((m) => m.look); updShow(); }
+    showStore.set(st.key, dir.saved);
+    // 멈춘 채 바꿨는데 하필 넘어가는 중간이면, 고른 장면이 다 보이는 자리로 (같은 구간 안에서만)
+    const t = player.time(), to = !player.playing && vis.show ? vis.show.settled(t) : t, end = st.A.sections.find((s) => t < s.t1);
+    if (to > t && end && to < end.t1 && !st.recorder && !st.export) player.seek(to);
+  }
+  function setDirector(on) {
+    if (dir.on === on) return;
+    dir.on = on;
+    if (vis.preset === 'score') { // 악보 장면에서 왔으면 그 악보를 모든 구간에 얹지 않고, 돌아가면 다시 켠다
+      vis.layers.score = !on || scoreOpt.manual;
+      vis.scoreDensity = on ? defaultDens() : 'phrases';
+    }
+    if (!on) panel.hide();
+    updShow();
+    syncLayerUI();
+  }
+  function updShow() {
+    vis.setShow(dir.on && st.A ? new MV.Show(MV.showCues(st.A, dir.looks)) : null);
+    vis.warmUp();
+    updDirUI();
+    drawTimeline();
+  }
+  const PICTURE = Object.keys(MV.LOOKS.cosmos); // 장면이 켜고 끄는 그림 층
+  function updDirUI() {
+    const b = $('#dirCard'), n = vis.show ? vis.show.cues.length : 0, kinds = n && new Set(vis.show.cues.map((c) => c.look)).size;
+    b.classList.toggle('on', dir.on);
+    b.setAttribute('aria-pressed', dir.on);
+    $('#dirRow').hidden = !dir.on || !st.A;
+    $('#dirInfo').textContent = n > 1 ? `장면 ${kinds}가지 · ${n - 1}번 바뀜${dir.saved ? ' · 고침' : ''}` : '한 장면으로 이어지는 곡이에요 · One look';
+    $('#dirNote').hidden = !dir.on;
+    for (const i of document.querySelectorAll('#layersPop [data-layer]')) if (PICTURE.includes(i.dataset.layer)) i.disabled = dir.on;
+    if (st.A) panel.update(st.A, st.auto, dir.looks, !!dir.saved, MV.looksHere());
+  }
+  const closePanel = () => { panel.hide(); $('.tools [data-act="layers"]').focus({ preventScroll: true }); poke(); };
+  const panel = new MV.DirectorPanel($('#dirPanel'), {
+    time: () => player.time(),
+    // 듣는 중이면 장면이 바뀌기 시작하는 곳부터, 멈춰 있으면 다 바뀐 뒤를 보여 준다
+    seek: (t) => { if (!st.recorder && !st.export) player.seek(!vis.show ? t : player.playing ? vis.show.lead(t) : vis.show.settled(t + 0.001)); },
+    change: editShow,
+    reset: () => { dir.saved = null; showStore.set(st.key, null); refreshAnalysis(); },
+    close: closePanel,
+  });
+  $('#dirCard').addEventListener('click', () => setDirector(!dir.on));
+  $('#dirOpen').addEventListener('click', () => {
+    $('#layersPop').hidden = true;
+    $('.tools [data-act="layers"]').classList.remove('on');
+    panel.show();
+  });
   function setFix(fix) {
     st.fix = fix && Object.keys(fix).length ? fix : null;
     fixStore.set(st.key, st.fix);
@@ -588,7 +665,7 @@
     const act = b.dataset.act;
     if (act === 'lyrics') { if (!$('#lyricsText').value && st.lines.length) $('#lyricsText').value = MV.toLRC(st.lines); dlg.showModal(); }
     if (act === 'image') $('#slotImage input').click();
-    if (act === 'layers') { const p = $('#layersPop'); p.hidden = !p.hidden; b.classList.toggle('on', !p.hidden); if (p.hidden && legend.wait) showLegend(); }
+    if (act === 'layers') { const p = $('#layersPop'); panel.hide(); p.hidden = !p.hidden; b.classList.toggle('on', !p.hidden); if (p.hidden && legend.wait) showLegend(); }
     if (act === 'record') (CAN_EXPORT ? startExport() : startRecord());
     if (act === 'poster') openPoster();
     if (act === 'gesture') setGestRec(!gRec);
@@ -643,13 +720,14 @@
   }
   function syncLayerUI() {
     for (const i of document.querySelectorAll('#layersPop [data-layer]')) i.checked = !!vis.layers[i.dataset.layer];
-    const cur = matchPreset();
+    const cur = dir.on ? vis.preset : matchPreset();
     if (cur !== 'custom') vis.preset = cur; // 직접 고르면 마지막 장면의 표현 조정은 그대로
-    for (const b of document.querySelectorAll('#presetRow [data-preset]')) b.classList.toggle('on', b.dataset.preset === cur);
+    for (const b of document.querySelectorAll('#presetRow [data-preset]')) b.classList.toggle('on', !dir.on && b.dataset.preset === cur);
     $('#presetCustom').hidden = cur !== 'custom';
     updScoreUI();
     updMotionUI();
-    try { localStorage.setItem(SCENE_KEY, JSON.stringify({ preset: cur, look: vis.preset, layers: vis.layers, scoreDensity: vis.scoreDensity, scoreManual: scoreOpt.manual, scorePick: scoreOpt.pick, motion: vis.motion.mode, bgLight: vis.bgLight })); } catch (e) { /* 저장 공간 부족 */ }
+    updDirUI();
+    try { localStorage.setItem(SCENE_KEY, JSON.stringify({ preset: cur, look: vis.preset, layers: vis.layers, scoreDensity: vis.scoreDensity, scoreManual: scoreOpt.manual, scorePick: scoreOpt.pick, motion: vis.motion.mode, bgLight: vis.bgLight, director: dir.on })); } catch (e) { /* 저장 공간 부족 */ }
   }
   function applyPreset(name) {
     if (!PRESETS[name]) return;
@@ -692,7 +770,7 @@
     n.textContent = none ? '박을 찾지 못했어요 · No beat' : '';
     n.hidden = !none;
     $('#motionHint').hidden = !mo.on;
-    const rest = vis.preset === 'score' || vis.preset === 'archive'; // 이 두 장면에서는 그 그림만
+    const rest = !dir.on && (vis.preset === 'score' || vis.preset === 'archive'); // 이 두 장면에서는 그 그림만
     $('#motifNote').textContent = !vis.layers.motif ? '' : rest ? '이 장면에서는 쉬어요 · Resting in this look' : st.A && !vis.motif.visits.length ? '되풀이되는 구간이 없어요 · No returning part' : '';
     $('#motifNote').hidden = !$('#motifNote').textContent;
     pressSeg('#lightRow', 'light', vis.bgLight);
@@ -727,6 +805,7 @@
     if (saved && DENS.includes(saved.scorePick)) scoreOpt.pick = saved.scorePick;
     if (saved && MV.MOTIONS.includes(saved.motion)) vis.motion.mode = saved.motion;
     if (saved && LIGHTS.includes(saved.bgLight)) vis.bgLight = saved.bgLight;
+    dir.on = !!(saved && saved.director);
     vis.scoreDensity = vis.preset === 'score' && DENS.includes(saved.scoreDensity) ? saved.scoreDensity : defaultDens();
   } catch (e) { /* 처음 */ }
   if (!MV.Fluid.supported()) { // WebGL2를 못 쓰는 기기: 유체 자리에 성운
@@ -736,7 +815,7 @@
     for (const el of document.querySelectorAll('[data-terrain-note]')) el.textContent = '이 기기는 성운으로 대신 · Nebula fallback';
   }
   syncLayerUI();
-  $('#presetRow').addEventListener('click', (e) => { const b = e.target.closest('[data-preset]'); if (b) applyPreset(b.dataset.preset); });
+  $('#presetRow').addEventListener('click', (e) => { const b = e.target.closest('[data-preset]'); if (b) { setDirector(false); applyPreset(b.dataset.preset); } }); // 장면 하나를 고르면 곡 전체가 그 장면
   $('#layersPop').addEventListener('change', (e) => {
     const k = e.target.dataset.layer;
     if (!k) return;
@@ -776,6 +855,10 @@
     tg.setTransform(dpr, 0, 0, dpr, 0, 0);
     tg.clearRect(0, 0, w, h);
     const P = vis.P, X = (t) => (t / A.duration) * w;
+    if (vis.show) vis.show.cues.forEach((c, i, C) => { // 연출가: 구간마다의 장면을 맨 위 색 띠로
+      tg.fillStyle = MV.LOOK_INFO[c.look].ink;
+      tg.fillRect(X(c.t) + 1, 1, X(i + 1 < C.length ? C[i + 1].t : A.duration) - X(c.t) - 2, 3);
+    });
     for (const s of A.sections) {
       tg.fillStyle = s.chorus ? rgb(P.accent, 0.3 + 0.2 * s.level) : rgb(P.primary, 0.08 + 0.22 * s.level); // 후렴은 어디서든 같은 색
       tg.fillRect(X(s.t0) + 1, 6, X(s.t1) - X(s.t0) - 2, h - 12);
@@ -822,12 +905,12 @@
   function poke() {
     $('#hud').classList.remove('idle');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { if (player.playing && $('#layersPop').hidden) $('#hud').classList.add('idle'); }, 2600);
+    idleTimer = setTimeout(() => { if (player.playing && $('#layersPop').hidden && !panel.open) $('#hud').classList.add('idle'); }, 2600);
   }
   addEventListener('pointermove', poke);
 
   addEventListener('keydown', (e) => {
-    if (dlg.open || posterDlg.open || lisDlg.open || $('#songDlg').open || e.target.matches('textarea, input')) return;
+    if (dlg.open || posterDlg.open || lisDlg.open || $('#songDlg').open || e.target.matches('textarea, input, select')) return;
     if (!$('#intro').classList.contains('gone')) return; // 첫 화면에서는 단추가 Space·Enter를 받는다
     if (st.tap) {
       if (e.code === 'Space') { e.preventDefault(); tapMark(); }
@@ -839,6 +922,7 @@
       return;
     }
     if (e.code === 'Space') { e.preventDefault(); toggle(); }
+    else if (e.code === 'Escape' && panel.open) closePanel();
     else if (e.code === 'ArrowRight') player.seek(player.time() + 5);
     else if (e.code === 'ArrowLeft') player.seek(player.time() - 5);
     else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -1370,6 +1454,7 @@
     if (lisDlg.open) tickListen(t);
     if (st.A && (tlTick++ & 3) === 0) {
       drawTimeline();
+      panel.tick(t);
       $('#tNow').textContent = fmt(t);
       if (st.recorder) $('#recTime').textContent = fmt(t);
     }

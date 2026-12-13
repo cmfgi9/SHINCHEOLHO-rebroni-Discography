@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=12" />
+  <link rel="stylesheet" href="lumen.css?v=13" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -81,6 +81,8 @@
     <div class="pop" id="layersPop" hidden>
       <div class="presets">
         <span class="ph">장면 <span class="en">Look</span> <em id="presetCustom" hidden>· 직접 고름 Custom</em></span>
+        <button type="button" id="dirCard" aria-pressed="false"><b>빛의 연출가</b><span class="en">Light Director</span><small>구간마다 장면이 저절로 바뀌고, 후렴에는 같은 장면이 돌아와요</small></button>
+        <div id="dirRow" hidden><span id="dirInfo"></span><button type="button" id="dirOpen">구간마다 고르기 · Edit</button></div>
         <div id="presetRow">
           <button type="button" data-preset="cosmos"><b>소수 우주</b><span class="en">Cosmos</span><small>수의 질서 · 별자리 · 박</small></button>
           <button type="button" data-preset="nebula"><b>빛의 성운</b><span class="en">Nebula · Flow</span><small>흐르는 빛 · 손짓</small></button>
@@ -107,6 +109,7 @@
         </div>
         <small id="motionNote" hidden></small>
       </div>
+      <small id="dirNote" hidden>그림 층은 구간마다 연출가가 골라요 · The director picks these layers</small>
       <label><input type="checkbox" data-layer="cosmos" checked /> 소수 우주 <span class="en">Prime Cosmos</span></label>
       <label><input type="checkbox" data-layer="ring" /> 나이테 <span class="en">Sound Ring</span></label>
       <label><input type="checkbox" data-layer="nebula" /> 빛의 성운 <span class="en">Nebula · Flow</span></label>
@@ -149,6 +152,12 @@
       <p class="gest-hint" id="motionHint" hidden>장면은 박에 맞추고, 악보와 손짓은 그대로입니다. <span class="en">The scene follows the beat; score and gestures keep their own time.</span></p>
       <button type="button" id="gestClear" disabled>손짓 지우기 · Clear (0)</button>
     </div>
+    <section class="pop" id="dirPanel" aria-label="빛의 연출가 · Light Director" hidden>
+      <header><b>빛의 연출가 <span class="en">Light Director</span></b><button type="button" data-do="close" aria-label="닫기 · Close">✕</button></header>
+      <p>구간을 누르면 그 자리로 가고, 장면을 고를 수 있어요. <span class="en">Tap a part, then pick its look.</span></p>
+      <ol class="secs"></ol>
+      <footer><button type="button" data-do="reset" data-key="reset">처음 연출로 · Reset</button><small>고친 연출은 이 기기에 기억해요 <span class="en">Saved on this device</span></small></footer>
+    </section>
   </div>
 
   <button type="button" id="scoreLegend" hidden title="눌러서 닫기 · Tap to close"></button>
@@ -268,20 +277,22 @@
   </div>
   <div id="dropHint" hidden>여기에 놓기 · Drop files</div>
 
-  <script src="analysis.js?v=4"></script>
+  <script src="analysis.js?v=5"></script>
   <script src="form.js?v=1"></script>
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=2"></script>
-  <script src="cosmos.js?v=5"></script>
+  <script src="cosmos.js?v=6"></script>
   <script src="ring.js?v=3"></script>
   <script src="nebula.js?v=4"></script>
   <script src="fluid.js?v=3"></script>
   <script src="terrain.js?v=3"></script>
   <script src="score.js?v=2"></script>
   <script src="motion.js?v=1"></script>
-  <script src="motif.js?v=1"></script>
-  <script src="render.js?v=16"></script>
+  <script src="motif.js?v=2"></script>
+  <script src="director.js?v=1"></script>
+  <script src="director-panel.js?v=1"></script>
+  <script src="render.js?v=17"></script>
   <script src="songs.js?v=1"></script>
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
