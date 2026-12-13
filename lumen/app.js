@@ -437,7 +437,7 @@
   }
   function updSongInfo() {
     const A = st.A;
-    $('#songInfo').textContent = `${A.key.name} · ${A.hasBeat ? Math.round(A.bpm) + ' BPM' : '자유로운 박 Free time'} · ${A.sections.map((s) => s.label).join(' ')}`;
+    $('#songInfo').textContent = `${A.key.name} · ${A.hasBeat ? Math.round(A.bpm) + ' BPM' : '자유로운 박 Free time'} · ${A.sections.filter((s) => !s.cont).map((s) => (s.chorus ? '후렴' : s.label)).join(' ')}`;
     $('#listenInfo').textContent = (A.hasBeat ? `${Math.round(A.bpm)} BPM · ${A.meter}/4 · ` : '') + beatWord(A) + (st.voice ? ' · 보컬 파일' : '');
   }
   function updListen(msg) {
@@ -692,6 +692,9 @@
     n.textContent = none ? '박을 찾지 못했어요 · No beat' : '';
     n.hidden = !none;
     $('#motionHint').hidden = !mo.on;
+    const rest = vis.preset === 'score' || vis.preset === 'archive'; // 이 두 장면에서는 그 그림만
+    $('#motifNote').textContent = !vis.layers.motif ? '' : rest ? '이 장면에서는 쉬어요 · Resting in this look' : st.A && !vis.motif.visits.length ? '되풀이되는 구간이 없어요 · No returning part' : '';
+    $('#motifNote').hidden = !$('#motifNote').textContent;
     pressSeg('#lightRow', 'light', vis.bgLight);
     for (const b of document.querySelectorAll('#lightRow [data-light]')) b.disabled = !vis.bgs.length;
     $('#lightNote').hidden = !!vis.bgs.length;
@@ -774,11 +777,12 @@
     tg.clearRect(0, 0, w, h);
     const P = vis.P, X = (t) => (t / A.duration) * w;
     for (const s of A.sections) {
-      tg.fillStyle = rgb(P.primary, 0.08 + 0.22 * s.level);
+      tg.fillStyle = s.chorus ? rgb(P.accent, 0.3 + 0.2 * s.level) : rgb(P.primary, 0.08 + 0.22 * s.level); // 후렴은 어디서든 같은 색
       tg.fillRect(X(s.t0) + 1, 6, X(s.t1) - X(s.t0) - 2, h - 12);
       tg.fillStyle = rgb(P.highlight, 0.7);
       tg.font = 'italic 11px "Cormorant Garamond", Georgia, serif';
-      if (X(s.t1) - X(s.t0) > 13) tg.fillText(s.label, X(s.t0) + 4, 17); // 좁은 화면에서 글자가 겹치지 않게
+      const room = X(s.t1) - X(s.t0);
+      if (room > 13 && !s.cont) tg.fillText(s.chorus && room > 30 ? '후렴' : s.label, X(s.t0) + 4, 17); // 좁은 화면에서 글자가 겹치지 않게
     }
     tg.beginPath();
     const N = A.overview.length;

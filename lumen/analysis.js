@@ -530,7 +530,7 @@
   const BAR_W = { lo: 0.6, ch: 1, lch: 0.8, rise: 0.5, sn: 0.45, jump: 9, back: 1, low: 0.8, per: 2.4 };
   const toConf = (support) => clamp01((support - 0.3) / 0.9), NO_BEAT = 0.15;
   function rhythm(A, fix) {
-    const { flux: env, fpsO, offO, fpsP, offP, duration, dynRaw, chroma, cent, conf } = A, { fLow, fSn, lowC } = A.core;
+    const { flux: env, fpsO, offO, fpsP, offP, duration, dynRaw, chroma } = A, { fLow, fSn, lowC } = A.core;
     const n1 = env.length, n2 = chroma.length / 12;
     const setBpm = (fix && fix.bpm) || 0;
     const taps = ((fix && fix.taps) || []).slice().sort((a, b) => a - b);
@@ -700,12 +700,14 @@
       return r;
     };
     const runs = freeGrid ? [onGrid(freeGrid)] : cands.flatMap((c) => tryAt(c.b, c.s)).sort((a, b) => b.score - a.score);
+    const none = !runs.length; // 몇 초짜리 소리는 박을 세어 볼 만큼 길지 않다
+    if (none) runs.push(onGrid({ t0: offO, beat: 0.5 }));
     const { bpm, all, T, N, bar } = runs[0];
     if (taps.length && N && !freeGrid) alignToTaps(bar, T, perBeat || setBpm ? [taps[0]] : taps, tapGap);
     /* 확신도 0~1 — 정답을 아는 곡·발매곡·박이 없는 소리(종·파도·무반주)로 재서 정한 눈금.
      * 박이 없는 소리는 0, 발매곡은 0.5 이상. 사람이 고친 값은 그대로 믿는다 */
     const byHand = !!(taps.length || setBpm || (fix && fix.meter));
-    const beatConf = byHand ? 1 : toConf(support(bpm));
+    const beatConf = byHand ? 1 : none ? 0 : toConf(support(bpm));
     const barConf = byHand ? 1 : beatConf && clamp01((bar.margin - 0.08) / 0.22);
 
     /* 소리가 거의 없는 곳의 박은 보이지 않게 (세기는 ②에서 이미 이어서 했다) */
@@ -714,11 +716,13 @@
     for (let k = 0; k < N; k++) if (eS[all[k]] > 0.12) { beats.push(T[k]); downbeat.push(bar.pos[k] === 0); }
     const hasBeat = beatConf >= NO_BEAT;
 
-    const sections = findSections({ beats, downbeat, duration, chroma, n2, fpsP, offP, dynRaw, fpsO, offO, cent, conf });
-    const { build, drops } = buildCurve(sections, duration, fpsO, offO, n1);
-    // 박이 없는 소리(종·파도·자유로운 노래)에 거짓 박으로 빛을 깜빡이지 않는다 — 구간을 나누는 눈금으로만 썼다
+    // 박이 없는 소리(종·파도·자유로운 노래)에 거짓 박으로 빛을 깜빡이지 않는다 — 구성도 0.5초 눈금으로 읽는다
     if (!hasBeat) beats.length = downbeat.length = 0;
-    return { bpm, beats, downbeat, meter: bar.m, hasBeat, beatConf, barConf, byHand, sections, build, drops };
+    const grid = hasBeat ? { T, down: Array.from(bar.pos, (p) => p === 0), meter: bar.m, bpm } : null;
+    const sections = weigh(MV.findForm(A, grid), dynRaw, fpsO, offO);
+    const { build, drops } = buildCurve(sections, duration, fpsO, offO, n1);
+    const { tension, releases } = MV.findTension(A, grid);
+    return { bpm, beats, downbeat, meter: bar.m, hasBeat, beatConf, barConf, byHand, sections, build, drops, tension, releases };
   }
   // 누른 자리들을 지나는 일정한 간격(최소제곱 직선). per = 누른 간격 하나에 든 박 수
   function tapLine(taps, gap, per) {
@@ -838,109 +842,22 @@
     return best;
   }
 
-  function findSections(o) {
-    const { beats, downbeat, duration, chroma, n2, fpsP, offP, dynRaw, fpsO, offO, cent, conf } = o;
-    // 마디 경계
-    let bounds = beats.filter((_, k) => downbeat[k]);
-    if (bounds.length < 8) {
-      bounds = [];
-      for (let t = 0; t < duration; t += 4) bounds.push(t);
-    }
-    if (bounds[0] > 0.5) bounds.unshift(0);
-    else bounds[0] = 0;
-    bounds.push(duration);
-    const nb = bounds.length - 1;
-    const iO = (t) => Math.max(0, Math.min(dynRaw.length - 1, Math.round((t - offO) * fpsO)));
-    const iP = (t) => Math.max(0, Math.min(n2 - 1, Math.round((t - offP) * fpsP)));
-    const centRef = percentile(cent, 0.95) || 1;
-    const feats = [], eBar = [];
-    for (let b = 0; b < nb; b++) {
-      const a0 = iO(bounds[b]), a1 = Math.max(a0 + 1, iO(bounds[b + 1]));
-      let e = 0, c = 0;
-      for (let i = a0; i < a1; i++) { e += dynRaw[i]; c += cent[i]; }
-      e /= a1 - a0; c /= a1 - a0;
-      const p0 = iP(bounds[b]), p1 = Math.max(p0 + 1, iP(bounds[b + 1]));
-      const ch = meanChroma(chroma, p0, p1);
-      let mx = 0;
-      for (const v of ch) mx = Math.max(mx, v);
-      let vc = 0;
-      for (let i = p0; i < p1; i++) vc += conf[i];
-      vc /= p1 - p0;
-      const f = [];
-      for (let p = 0; p < 12; p++) f.push(mx ? ch[p] / mx : 0);
-      f.push(e * 3.2, (c / centRef) * 1.6, vc * 1.5);
-      feats.push(f);
-      eBar.push(e);
-    }
-    // 노벨티 (체커보드 커널)
-    const S = (i, j) => {
-      let d = 0;
-      const a = feats[i], b = feats[j];
-      for (let k = 0; k < a.length; k++) d += (a[k] - b[k]) ** 2;
-      return Math.exp(-d / 2.5);
-    };
-    const K = 4, nov = new Float32Array(nb);
-    for (let i = 0; i < nb; i++) {
-      // 같은 쪽(앞-앞, 뒤-뒤) 평균 유사도 − 건너편(앞-뒤) 평균 유사도. 가장자리에서도 치우치지 않게 가중치로 나눈다
-      let sw = 0, ww = 0, sc = 0, wc = 0;
-      for (let a = -K; a < K; a++) {
-        for (let b = -K; b < K; b++) {
-          const ia = i + a, ib = i + b;
-          if (ia < 0 || ib < 0 || ia >= nb || ib >= nb) continue;
-          const g = Math.exp(-((a + 0.5) ** 2 + (b + 0.5) ** 2) / (2 * (K * 0.7) ** 2));
-          if (a < 0 === b < 0) { sw += g * S(ia, ib); ww += g; }
-          else { sc += g * S(ia, ib); wc += g; }
-        }
-      }
-      nov[i] = ww && wc ? sw / ww - sc / wc : 0;
-    }
-    let mean = 0, sd = 0;
-    for (const v of nov) mean += v;
-    mean /= nb || 1;
-    for (const v of nov) sd += (v - mean) ** 2;
-    sd = Math.sqrt(sd / (nb || 1));
-    const MIN_SEC = 7; // 초
-    const cuts = [0];
-    for (let i = 1; i < nb; i++) {
-      if (!(nov[i] > nov[i - 1] && (i + 1 >= nb || nov[i] >= nov[i + 1]))) continue;
-      // 주변(±3마디)보다 뚜렷하게 솟은 봉우리만
-      let mn = Infinity;
-      for (let j = Math.max(0, i - 3); j <= Math.min(nb - 1, i + 3); j++) mn = Math.min(mn, nov[j]);
-      if (nov[i] > Math.max(0.06, mean - 0.5 * sd) && nov[i] - mn > 0.05) {
-        const last = cuts[cuts.length - 1];
-        if (bounds[i] - bounds[last] >= MIN_SEC) cuts.push(i);
-        else if (cuts.length > 1 && nov[i] > nov[last]) cuts[cuts.length - 1] = i;
-      }
-    }
-    while (cuts.length > 1 && bounds[nb] - bounds[cuts[cuts.length - 1]] < MIN_SEC * 0.6) cuts.pop();
-    cuts.push(nb);
-    const secs = [];
-    for (let s = 0; s < cuts.length - 1; s++) {
-      const b0 = cuts[s], b1 = cuts[s + 1];
-      const f = new Array(feats[0].length).fill(0);
+  // 구간마다 세기 순위 → level(0~1), 가장 센 구간 = 절정 (비슷하면 나중에 돌아온 후렴)
+  function weigh(secs, dynRaw, fps, off) {
+    for (const s of secs) {
+      const a = Math.max(0, Math.round((s.t0 - off) * fps)), b = Math.max(a + 1, Math.min(dynRaw.length, Math.round((s.t1 - off) * fps)));
       let e = 0;
-      for (let b = b0; b < b1; b++) { e += eBar[b]; feats[b].forEach((v, k) => (f[k] += v)); }
-      secs.push({ t0: bounds[b0], t1: bounds[b1], energy: e / (b1 - b0), feat: f.map((v) => v / (b1 - b0)), bars: b1 - b0 });
+      for (let i = a; i < b; i++) e += dynRaw[i] || 0;
+      s.energy = e / (b - a);
     }
-    // 세기 순위 → level, 비슷한 구간은 같은 글자
     const sorted = secs.map((s) => s.energy).sort((a, b) => a - b);
-    const eMin = sorted[0], eMax = sorted[sorted.length - 1];
-    const reps = [];
+    const lo = sorted[0], hi = sorted[sorted.length - 1];
     for (const s of secs) {
       const rank = sorted.indexOf(s.energy) / Math.max(1, sorted.length - 1);
-      const abs = eMax > eMin ? (s.energy - eMin) / (eMax - eMin) : 0.5;
-      s.level = clamp01(0.5 * rank + 0.5 * abs);
-      let label = -1;
-      for (let r = 0; r < reps.length; r++) {
-        let d = 0;
-        for (let k = 0; k < s.feat.length; k++) d += (reps[r][k] - s.feat[k]) ** 2;
-        if (Math.sqrt(d) < 0.5) { label = r; break; }
-      }
-      if (label < 0) { reps.push(s.feat); label = reps.length - 1; }
-      s.label = String.fromCharCode(65 + (label % 26));
-      delete s.feat;
+      s.level = clamp01(0.5 * rank + 0.5 * (hi > lo ? (s.energy - lo) / (hi - lo) : 0.5));
     }
-    const top = secs.reduce((m, s) => (s.energy > m.energy ? s : m), secs[0]);
+    const peak = (s) => s.energy + (s.chorus ? (hi - lo) * (0.08 + 0.02 * s.nth) : 0);
+    const top = secs.reduce((m, s) => (peak(s) > peak(m) ? s : m), secs[0]);
     if (top) top.climax = true;
     return secs;
   }

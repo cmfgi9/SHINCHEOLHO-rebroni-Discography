@@ -73,10 +73,11 @@
       this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
-      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true, score: false };
+      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true, score: false, motif: true };
       this.cosmos = new MV.PrimeCosmos();
       this.ring = new MV.SoundRing();
       this.score = new MV.Score();        // 악보 — 켜면 멜로디 리본 자리를 대신한다
+      this.motif = new MV.Motif();        // 돌아오는 빛 — 다시 나오는 구간마다 같은 꽃
       this.scoreDensity = 'phrases';      // 악보 밀도: lines(선만) · phrases(구절) · bars(마디)
       this.P = MV.defaultPalette();
       this.sprites = new Map();
@@ -171,7 +172,7 @@
     setAspect(a) { this.aspect = a || 0; this.resize(); }
     dispose() { if (this.fluid) this.fluid.dispose(); if (this.terrain) this.terrain.dispose(); this.fluid = this.terrain = null; }
 
-    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this.score.setAnalysis(A); this.motion.setAnalysis(A); this._planBgs(); }
+    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this.score.setAnalysis(A); this.motif.setAnalysis(A); this.motion.setAnalysis(A); this._planBgs(); }
     setPalette(P) { this.P = P; this.sprites.clear(); this._syn = new Map(); }
     /* ---- 공감각: 높은 음은 색상 +30°, 낮은 음은 −30° (5° 단위로 나눠 캐시 — 스프라이트 수가 늘지 않게) ---- */
     pitchHue(m) {
@@ -493,7 +494,7 @@
       if (si !== this.secIdx) {
         this.secIdx = si;
         const s = A.sections[si];
-        this.sweep = { born: t, label: s.label, level: s.level, climax: !!s.climax };
+        if (!s.cont) this.sweep = { born: t, label: s.chorus ? 'Chorus' : s.label, note: [s.chorus ? '후렴' : '', s.nth > 1 ? `${s.nth}번째` : ''].filter(Boolean).join(' '), level: s.level, climax: !!s.climax };
       }
     }
 
@@ -626,7 +627,10 @@
         this.ring.draw(this, t, rg, dyn);
       }
       if (this.rayI > 0.01 && !(sg && sg.big)) this._drawRays(geo, dyn); // 악보 장면은 악보와 가사만
-      if (A && this.layers.harmony) this._drawHarmony(geo, s, dt, dyn);
+      const motif = A && this.layers.motif && this.preset !== 'score' && this.preset !== 'archive'; // 악보·나이테는 그 그림만
+      if (motif) this.motif.draw(this, t, geo, dyn);
+      // 화음이 팽팽하면 별자리도 모이고, 풀리면 벌어진다
+      if (A && this.layers.harmony) this._drawHarmony(motif ? { ...geo, R: geo.R * (1.08 - 0.2 * this.motif.tension(t)) } : geo, s, dt, dyn);
       if (A && this.layers.rhythm) this._drawRings(t, geo, dyn);
       if (A && this.layers.melody && !scoreOn) this._drawMelody(t, geo, s, dt, dyn);
       if (A && this.layers.rhythm) { this._drawHorizon(t, dyn); this._drawTwinkles(t); }
@@ -1066,7 +1070,7 @@
       ctx.fillText(sw.label + (sw.climax ? ' ✦' : ''), this.W / 2, this.H * 0.075);
       ctx.font = `400 ${fs}px ${FONT_KR}`;
       ctx.fillStyle = rgba(P.highlight, 0.6 * a);
-      ctx.fillText(WORD(sw.level), this.W / 2, this.H * 0.075 + fs * 1.6);
+      ctx.fillText((sw.note ? sw.note + ' · ' : '') + WORD(sw.level), this.W / 2, this.H * 0.075 + fs * 1.6);
     }
 
     /* ---- 가사 ---- */
