@@ -192,6 +192,7 @@
     }
     if (!items.length) { alert('배경 파일을 읽지 못했습니다 (이미지 또는 MP4·WebM 영상).'); return; }
     vis.setBackgrounds(items);
+    updMotionUI(); // 배경이 있어야 배경 밝기를 고를 수 있다
     const nImg = items.filter((b) => b.kind === 'image').length, nVid = items.length - nImg;
     const label = items.length === 1 ? (list[0].name || '배경') : [nImg && `이미지 ${nImg}장`, nVid && `영상 ${nVid}개`].filter(Boolean).join(' · ') + ' — 구간마다 바뀜';
     markSlot('#slotImage', label);
@@ -337,6 +338,7 @@
     if (st.lines.length) applyLyrics(st.timed ? st.lines : MV.autoAlign(st.lines.map((l) => l.text), A), st.timed);
     updSongInfo();
     updScoreUI();
+    updMotionUI();
     drawTimeline();
     updListen();
   }
@@ -472,6 +474,7 @@
     updSongInfo();
     $('#tDur').textContent = fmt(A.duration);
     updScoreUI();
+    updMotionUI();
     drawTimeline();
     poke();
   }
@@ -531,7 +534,8 @@
     for (const b of document.querySelectorAll('#presetRow [data-preset]')) b.classList.toggle('on', b.dataset.preset === cur);
     $('#presetCustom').hidden = cur !== 'custom';
     updScoreUI();
-    try { localStorage.setItem(SCENE_KEY, JSON.stringify({ preset: cur, look: vis.preset, layers: vis.layers, scoreDensity: vis.scoreDensity, scoreManual: scoreOpt.manual, scorePick: scoreOpt.pick })); } catch (e) { /* 저장 공간 부족 */ }
+    updMotionUI();
+    try { localStorage.setItem(SCENE_KEY, JSON.stringify({ preset: cur, look: vis.preset, layers: vis.layers, scoreDensity: vis.scoreDensity, scoreManual: scoreOpt.manual, scorePick: scoreOpt.pick, motion: vis.motion.mode, bgLight: vis.bgLight })); } catch (e) { /* 저장 공간 부족 */ }
   }
   function applyPreset(name) {
     if (!PRESETS[name]) return;
@@ -562,6 +566,22 @@
     n.hidden = !n.textContent;
     if (!vis.layers.score) hideLegend();
   }
+  /* 움직임·배경 밝기: 스타일이라 장면(프리셋)을 바꿔도 그대로.
+   * 박을 못 찾은 곡에서는 박·마디를 흐리게 하고 부드럽게로 그린다 — 고른 값은 남겨 두어 다음 곡에서 다시 쓴다 */
+  const LIGHTS = ['soft', 'bright', 'full'];
+  const pressSeg = (sel, key, now) => { for (const b of document.querySelectorAll(`${sel} [data-${key}]`)) { const on = b.dataset[key] === now; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } };
+  function updMotionUI() {
+    const mo = vis.motion, none = !!st.A && !mo.can('beat');
+    pressSeg('#motionRow', 'motion', mo.can(mo.mode) || !st.A ? mo.mode : 'smooth');
+    for (const b of document.querySelectorAll('#motionRow [data-motion]')) b.disabled = !!st.A && !mo.can(b.dataset.motion);
+    const n = $('#motionNote');
+    n.textContent = none ? '박을 찾지 못했어요 · No beat' : '';
+    n.hidden = !none;
+    $('#motionHint').hidden = !mo.on;
+    pressSeg('#lightRow', 'light', vis.bgLight);
+    for (const b of document.querySelectorAll('#lightRow [data-light]')) b.disabled = !vis.bgs.length;
+    $('#lightNote').hidden = !!vis.bgs.length;
+  }
   /* 악보를 처음 켤 때 읽는 법을 4초 동안 (그림 왼쪽, 영상에는 들어가지 않음). 표현 메뉴가 그림을 덮는 좁은 화면에선 메뉴를 닫을 때 */
   const legend = { el: $('#scoreLegend'), done: false, wait: false, timer: 0 };
   function hideLegend() { legend.el.hidden = true; legend.wait = false; clearTimeout(legend.timer); }
@@ -588,6 +608,8 @@
     if (saved && saved.look === 'score') vis.preset = 'score'; // 악보 장면에서 다른 층을 더 켠 채였으면 큰 악보 그대로
     scoreOpt.manual = !!(saved && saved.scoreManual);
     if (saved && DENS.includes(saved.scorePick)) scoreOpt.pick = saved.scorePick;
+    if (saved && MV.MOTIONS.includes(saved.motion)) vis.motion.mode = saved.motion;
+    if (saved && LIGHTS.includes(saved.bgLight)) vis.bgLight = saved.bgLight;
     vis.scoreDensity = vis.preset === 'score' && DENS.includes(saved.scoreDensity) ? saved.scoreDensity : defaultDens();
   } catch (e) { /* 처음 */ }
   if (!MV.Fluid.supported()) { // WebGL2를 못 쓰는 기기: 유체 자리에 성운
@@ -613,7 +635,21 @@
     syncLayerUI();
   });
 
-  // 타임라인: 구간 색 띠 + 강약 곡선 + 가사 줄 표시
+  $('#motionRow').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-motion]');
+    if (!b || b.disabled) return;
+    vis.motion.mode = b.dataset.motion;
+    syncLayerUI();
+    drawTimeline();
+  });
+  $('#lightRow').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-light]');
+    if (!b) return;
+    vis.bgLight = b.dataset.light;
+    syncLayerUI();
+  });
+
+  // 타임라인: 구간 색 띠 + 강약 곡선 + 가사 줄 표시 (움직임이 박·마디면 강박 눈금도)
   const tl = $('#timeline'), tg = tl.getContext('2d');
   function drawTimeline() {
     const A = st.A;
@@ -639,6 +675,16 @@
     tg.strokeStyle = rgb(P.highlight, 0.45);
     tg.lineWidth = 1;
     tg.stroke();
+    if (vis.motion.on) { // 강박 눈금. 좁아서 빽빽하면 2·4·8마디마다 (구간이 시작하는 마디부터 세어 구간과 어긋나지 않게)
+      const bars = A.beats.filter((_, k) => A.downbeat[k]), gap = (w / A.duration) * (bars.length > 1 ? (bars[bars.length - 1] - bars[0]) / (bars.length - 1) : 1);
+      const step = [1, 2, 4, 8, 16].find((n) => n * gap >= 5) || 32;
+      tg.fillStyle = rgb(P.highlight, 0.5);
+      let si = 0, k = 0;
+      for (const b of bars) {
+        while (si + 1 < A.sections.length && A.sections[si + 1].t0 <= b + 0.05) { si++; k = 0; }
+        if (k++ % step === 0) tg.fillRect(X(b) - 0.5, 6, 1, k === 1 ? 9 : 5);
+      }
+    }
     tg.fillStyle = rgb(P.accent, 0.9);
     for (const l of st.lines) tg.fillRect(X(l.t), h - 5, 1.5, 5);
     tg.fillStyle = rgb(P.highlight, 0.8); // 기록한 손짓

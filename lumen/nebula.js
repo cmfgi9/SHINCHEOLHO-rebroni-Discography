@@ -85,19 +85,20 @@
     }
 
     // touches: [{ x, y (비율 좌표, 가운데 기준), kind, s }]
-    update(t, dt, A, s, touches) {
+    // mo: 움직임(MV.Motion) — dt는 움직임 시간으로 들어온다. 박·마디 모드에서는 다음 박으로 숨을 들이쉬고 박에서 내쉰다
+    update(t, dt, A, s, touches, mo) {
       if (!this.n) this.reset();
       if (dt <= 0) return;
       const io = clamp(Math.round((t - A.offO) * A.fpsO), 0, A.dyn.length - 1);
-      const bass = A.bass[io], treble = A.treble[io], bright = A.bright[io], build = A.build[io], energy = A.energy[io];
+      const bass = A.bass[io], treble = A.treble[io], bright = A.bright[io], build = mo.build(t, io), energy = A.energy[io], D = mo.drops;
       this.time += dt * (0.4 + 0.9 * energy);
       // 터지는 순간(drop): 바깥으로 한 번 퍼뜨린다 (이동했으면 지난 것은 건너뜀)
       let burst = 0;
-      if (this.lastT < 0 || t < this.lastT || t - this.lastT > 0.5) { this.dropI = 0; while (this.dropI < A.drops.length && A.drops[this.dropI].t <= t) this.dropI++; }
-      while (this.dropI < A.drops.length && A.drops[this.dropI].t <= t) burst = Math.max(burst, 0.5 + 0.7 * A.drops[this.dropI++].s);
+      if (this.lastT < 0 || t < this.lastT || t - this.lastT > 0.5) { this.dropI = 0; while (this.dropI < D.length && D[this.dropI].t <= t) this.dropI++; }
+      while (this.dropI < D.length && D[this.dropI].t <= t) burst = Math.max(burst, (mo.bar ? 0.2 : 0.5) + 0.7 * D[this.dropI++].s);
       this.lastT = t;
       const flowK = 0.05 + 0.16 * energy + 0.12 * bright, fs = 1.5 + 1.2 * bright, z = this.time * 0.12;
-      const pull = 0.12 * bass + 1.6 * build * build, push = 0.22 * treble;
+      const pull = 0.12 * bass + 1.6 * build * build + (mo.on ? 0.9 * mo.inhale(t) : 0), push = 0.22 * treble + (mo.on ? (mo.bar ? 1.1 : 0.7) * mo.kick(t) : 0);
       const damp = Math.pow(0.25, dt), e = 0.002;
       const n = this.n;
       for (let i = 0; i < n; i++) {

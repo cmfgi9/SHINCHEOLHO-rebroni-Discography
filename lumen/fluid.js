@@ -248,9 +248,11 @@ void main() {
       if (!this.ok || dt <= 0) return;
       const W = vis.W, H = vis.H, S = Math.min(W, H), P = vis.P;
       this._size(W, H);
-      dt = Math.min(dt, 1 / 30);
+      // 박·마디 모드: dt는 움직임 시간 — 박에서 물이 빠르게 흐르고 사이에는 느려진다
+      const mo = vis.motion, D = mo.drops;
+      dt = Math.min(dt, mo.on ? 1 / 6 : 1 / 30);
       this.clock += dt;
-      const io = s.io, dyn = A.dyn[io], energy = A.energy[io], bright = A.bright[io], build = A.build[io];
+      const io = s.io, dyn = A.dyn[io], energy = A.energy[io], bright = A.bright[io], build = mo.build(t, io);
       const cx = geo.cx, cy = geo.cy;
       const c01 = (c, k) => [(c[0] / 255) * k, (c[1] / 255) * k, (c[2] / 255) * k];
       const pc = (m) => ((Math.round(m) % 12) + 12) % 12;
@@ -258,7 +260,7 @@ void main() {
 
       // 이동(되감기·건너뛰기)했으면 지난 사건은 건너뛴다
       if (this.lastT < 0 || t < this.lastT || t - this.lastT > 0.5) {
-        this.noteI = lb(A.notes, t, 't0'); this.beatI = lb(A.beats, t); this.dropI = lb(A.drops, t, 't');
+        this.noteI = lb(A.notes, t, 't0'); this.beatI = lb(A.beats, t); this.dropI = lb(D, t, 't');
       }
       this.lastT = t;
 
@@ -272,17 +274,19 @@ void main() {
       }
       // 강박: 가운데서 작은 물결
       while (this.beatI < A.beats.length && A.beats[this.beatI] <= t) {
-        if (A.downbeat[this.beatI]) {
+        const strong = A.downbeat[this.beatI];
+        if (strong || (mo.on && !mo.bar)) { // 박 모드는 박마다, 나머지는 강박에만
+          const G = !mo.on ? 1 : mo.bar ? 3 : strong ? 2.2 : 1.3;
           for (let k = 0; k < 6; k++) {
-            const a = (k / 6) * TAU + this.beatI * 0.37, F = 220 * (0.3 + dyn);
+            const a = (k / 6) * TAU + this.beatI * 0.37, F = 220 * (0.3 + dyn) * G;
             this._splat(W, H, cx + Math.cos(a) * S * 0.04, cy + Math.sin(a) * S * 0.04, Math.cos(a) * F, Math.sin(a) * F, c01(P.primary, 0.05), 0.03);
           }
         }
         this.beatI++;
       }
       // 터지는 순간: 큰 폭발
-      while (this.dropI < A.drops.length && A.drops[this.dropI].t <= t) {
-        const d = A.drops[this.dropI++];
+      while (this.dropI < D.length && D[this.dropI].t <= t) {
+        const d = D[this.dropI++];
         for (let k = 0; k < 12; k++) {
           const a = (k / 12) * TAU, F = 700 + 900 * d.s;
           this._splat(W, H, cx + Math.cos(a) * S * 0.05, cy + Math.sin(a) * S * 0.05, Math.cos(a) * F, Math.sin(a) * F, c01(k % 2 ? P.highlight : P.accent, 0.05 + 0.06 * d.s), 0.04);
@@ -319,7 +323,11 @@ void main() {
         }
       }
 
-      // 물리 한 걸음
+      // 물리 한 걸음 (박·마디 모드의 박 자리는 시간이 빨리 가므로 1/30초 안쪽 걸음으로 나눈다 — 한 번에 크게 가면 무늬가 깨진다)
+      const steps = mo.on ? Math.max(1, Math.ceil(dt * 30 - 1e-6)) : 1;
+      for (let i = 0; i < steps; i++) this._step(dt / steps, bright, dyn);
+    }
+    _step(dt, bright, dyn) {
       const v = this.vel, tx = v.r.tx;
       this._run('curl', { texel: tx, uVel: v.r }, this.crl);
       this._run('vort', { texel: tx, uVel: v.r, uCurl: this.crl, curl: 8 + 30 * bright, dt }, v.w); v.swap();

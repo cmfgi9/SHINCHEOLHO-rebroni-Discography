@@ -92,10 +92,10 @@
 
     draw(vis, t, dt, geo, s, dyn) {
       const ctx = vis.ctx, P = vis.P;
-      const pMax = this.pMaxAt(t), pPrev = this.pMaxAt(t - 0.5);
+      const pMax = this.pMaxAt(vis.mt), pPrev = this.pMaxAt(vis.mt - 0.5); // 움직임 시간: 박·마디 모드에서는 우주가 박에 넓어진다
       const count = countBelow(pMax), from = countBelow(pPrev);
       this.rotV *= Math.pow(0.08, dt);
-      this.rot += dt * (0.025 + 0.06 * dyn) + this.rotV * dt * 6;
+      this.rot += vis.mdt * (0.025 + 0.06 * dyn) + this.rotV * dt * 6;
       this.pulse *= Math.pow(0.03, dt);
       this.tilt += (0.12 + 0.55 * geo.secLevel - this.tilt) * Math.min(1, dt * 0.6);
 
@@ -203,7 +203,7 @@
 
       const stg = STAGES.findIndex((g) => pMax < g.until);
       if (stg !== this.stage) {
-        this.stageAt = vis.clock; // 화면 시계 기준 — 멈춘 상태에서도 설명이 나타난다
+        this.stageAt = vis.wall; // 화면 시계 기준 — 멈춘 상태에서도 설명이 나타난다
         this.stage = stg;
       }
       this.info = { pMax, count };
@@ -262,11 +262,12 @@
     }
 
     drawCaption(vis, t) {
-      const age = vis.clock - this.stageAt;
+      const age = vis.wall - this.stageAt;
       if (this.stage < 0 || age < 0 || age > 7) return;
       const ctx = vis.ctx, P = vis.P, g = STAGES[this.stage];
       const a = age < 0.8 ? age / 0.8 : age > 5.5 ? Math.max(0, 1 - (age - 5.5) / 1.5) : 1;
       const fs = clamp(vis.W * 0.0125, 11, 20), x = vis.W * 0.035, maxW = vis.W * 0.22;
+      if (vis.bgK > 0) vis._inkShade(x + maxW * 0.5, vis.H * 0.9 - fs * 3.4, maxW, fs * 17, a * 0.9); // 배경을 밝게 볼 때 글자 뒤 그늘
       const KR = `400 ${fs}px "Gowun Batang","Noto Serif KR","Batang",serif`;
       ctx.font = KR;
       const lines = wrap(ctx, g.sub, maxW);

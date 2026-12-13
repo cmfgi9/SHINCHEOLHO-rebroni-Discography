@@ -109,7 +109,7 @@
     // 악보 뒤의 옅은 그늘 — 얼굴·하늘처럼 밝은 배경에서도 음이 읽히게 (악보는 '밝은 곳 피하기'로 덜어 내지 않는다)
     _shade(vis, g) {
       const ctx = vis.ctx, P = vis.P, e = vis.H * 0.07, y0 = g.top - e, h = g.bot - g.top + 2 * e;
-      const a = (g.big ? 0.12 : 0.34) + 0.38 * clamp((P.mood.lum - 0.15) / 0.5, 0, 1);
+      const a = ((g.big ? 0.12 : 0.34) + 0.38 * clamp((P.mood.lum - 0.15) / 0.5, 0, 1)) * (1 - 0.35 * vis.bgK); // 배경을 밝게 볼 때는 그늘도 조금 걷는다
       const gr = ctx.createLinearGradient(0, y0, 0, y0 + h);
       for (const [q, v] of [[0, 0], [0.08, 0.3], [0.2, 0.9], [0.5, 1], [0.8, 0.9], [0.92, 0.3], [1, 0]]) gr.addColorStop(q, rgba(P.shadow, a * v));
       ctx.fillStyle = gr;
