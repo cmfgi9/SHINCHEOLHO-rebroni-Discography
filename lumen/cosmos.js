@@ -266,13 +266,19 @@
       if (this.stage < 0 || age < 0 || age > 7) return;
       const ctx = vis.ctx, P = vis.P, g = STAGES[this.stage];
       const a = age < 0.8 ? age / 0.8 : age > 5.5 ? Math.max(0, 1 - (age - 5.5) / 1.5) : 1;
-      const fs = clamp(vis.W * 0.0125, 11, 20), x = vis.W * 0.035, maxW = vis.W * 0.22;
-      if (vis.bgK > 0) vis._inkShade(x + maxW * 0.5, vis.H * 0.9 - fs * 3.4, maxW, fs * 17, a * 0.9); // 배경을 밝게 볼 때 글자 뒤 그늘
+      const fs = clamp(vis.W * 0.0125, 11, 20), x = vis.W * 0.035, maxW = Math.max(vis.W * 0.22, fs * 17);
       const KR = `400 ${fs}px "Gowun Batang","Noto Serif KR","Batang",serif`;
       ctx.font = KR;
       const lines = wrap(ctx, g.sub, maxW);
-      // 왼쪽 아래, 가운데 가사와 겹치지 않는 폭으로 — 블록 끝이 화면 90% 높이에 오게
-      const lh = fs * 1.45, y = vis.H * 0.9 - fs * 5.2 - (lines.length - 1) * lh;
+      const EN = `italic 400 ${fs * 0.95}px "Cormorant Garamond", Georgia, serif`;
+      ctx.font = EN;
+      const en = wrap(ctx, g.en, maxW * 1.25);
+      // 왼쪽 아래, 가운데 가사와 겹치지 않는 폭으로 — 블록 끝이 화면 90% 높이에 오게.
+      // 정사각(앨범 커버)·작은 세로 화면처럼 가사 줄과 부딪히면 왼쪽 위, 구간 글자 바로 아래에
+      const lh = fs * 1.45, more = (en.length - 1) * lh, tall = fs * 5.2 + (lines.length - 1) * lh + more;
+      const hit = vis.W < vis.H * 1.25 && vis.H * 0.9 - tall - fs < vis.H * 0.81 + clamp(vis.W * 0.03, 18, 54) * 0.7;
+      const y = hit ? vis.H * 0.17 + fs : vis.H * 0.9 - tall;
+      if (vis.bgK > 0) vis._inkShade(x + maxW * 0.5, y + tall / 2, maxW, tall + fs * 9, a * 0.9); // 배경을 밝게 볼 때 글자 뒤 그늘
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.font = `italic 500 ${fs * 1.45}px "Cormorant Garamond", Georgia, serif`;
@@ -282,11 +288,11 @@
       ctx.fillStyle = rgba(P.highlight, 0.65 * a);
       lines.forEach((ln, i) => ctx.fillText(ln, x, y + fs * 1.9 + i * lh));
       const y2 = y + (lines.length - 1) * lh;
-      ctx.font = `italic 400 ${fs * 0.95}px "Cormorant Garamond", Georgia, serif`;
+      ctx.font = EN;
       ctx.fillStyle = rgba(P.highlight, 0.45 * a);
-      for (const [i, ln] of wrap(ctx, g.en, maxW * 1.25).entries()) ctx.fillText(ln, x, y2 + fs * 3.4 + i * lh);
+      for (const [i, ln] of en.entries()) ctx.fillText(ln, x, y2 + fs * 3.4 + i * lh);
       // 음·양 범례
-      const ly = y2 + fs * 5.2;
+      const ly = y2 + more + fs * 5.2;
       ctx.fillStyle = rgba(P.highlight, 0.8 * a);
       ctx.fillRect(x, ly - 3, 6, 6);
       ctx.fillStyle = rgba(P.accent, 0.9 * a);

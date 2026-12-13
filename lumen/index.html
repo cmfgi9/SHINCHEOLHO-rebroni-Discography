@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=10" />
+  <link rel="stylesheet" href="lumen.css?v=11" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -19,24 +19,30 @@
     <a class="back" href="../studio/">← 창작 도구 <span class="en">Creator Tools</span></a>
     <h1>Lumen Score <span>빛의 악보</span></h1>
     <p class="lead">
-      음원을 넣으면 멜로디·강약·박자·구성·가사를 읽어 음악을 빛의 악보로 보여 줍니다.
-      <span class="en">Load a song and watch its melody, dynamics, beats, form and words as light.</span>
+      발매곡을 고르거나 내 음원을 넣으면 멜로디·강약·박자·구성·가사를 읽어 음악을 빛의 악보로 보여 줍니다.
+      <span class="en">Pick a released song or load your own and watch its melody, dynamics, beats, form and words as light.</span>
     </p>
     <div class="slots">
+      <p class="sk">곡 <span class="en">Song</span></p>
+      <button type="button" class="slot song-slot" id="slotSong">
+        <b>발매곡</b><span class="en">Released songs</span>
+        <em data-name>앨범에서 고르면 음원·가사·커버가 함께 들어옵니다</em>
+      </button>
       <label class="slot" id="slotAudio">
         <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.opus,.flac" hidden />
-        <b>음원</b><span class="en">Audio · 필수</span>
+        <b>미발매곡 · 내 파일</b><span class="en">My file</span>
         <em data-name>끌어다 놓거나 눌러서 고르기</em>
       </label>
+      <p class="sk">배경과 가사 · 선택 <span class="en">Optional</span></p>
       <label class="slot" id="slotImage">
         <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" multiple hidden />
-        <b>배경 이미지 · 영상</b><span class="en">Background · 선택 · 여러 개</span>
-        <em data-name>여러 장이면 곡의 구간마다 바뀌고, 빛의 색도 따라갑니다</em>
+        <b>배경 이미지 · 영상</b><span class="en">Background</span>
+        <em data-name>여러 장이면 구간마다 바뀌고, 빛의 색도 따라갑니다</em>
       </label>
       <label class="slot" id="slotLyrics">
         <input type="file" accept=".lrc,.srt,.vtt,.txt,text/plain" hidden />
-        <b>가사</b><span class="en">Lyrics · LRC / SRT / TXT · 선택</span>
-        <em data-name>나중에 붙여 넣어도 됩니다</em>
+        <b>가사</b><span class="en">Lyrics</span>
+        <em data-name>LRC·SRT·TXT, 나중에 붙여 넣어도 됩니다</em>
       </label>
     </div>
     <div class="palette" id="palette" hidden></div>
@@ -44,8 +50,8 @@
       <div class="bar"><i></i></div>
       <span class="label"></span>
     </div>
-    <p class="note">파일은 이 브라우저 안에서만 분석하고 어디에도 올리지 않습니다.
-      <span class="en">Files never leave your browser.</span></p>
+    <p class="note">내 파일은 이 브라우저 안에서만 분석하고 어디에도 올리지 않습니다.
+      <span class="en">Your files never leave your browser.</span></p>
   </section>
 
   <div id="hud" hidden>
@@ -145,6 +151,20 @@
 
   <button type="button" id="scoreLegend" hidden title="눌러서 닫기 · Tap to close"></button>
 
+  <dialog id="songDlg">
+    <form method="dialog">
+      <h2>발매곡 고르기 <span class="en">Released songs</span></h2>
+      <div class="albums" role="group" aria-label="앨범 · Albums"></div>
+      <p class="status" hidden></p>
+      <div class="songs" role="group"></div>
+      <label class="cov" hidden><input type="checkbox" id="useCover" /> 골라 둔 배경 대신 앨범 커버 쓰기 <span class="en">Use the album cover</span></label>
+      <div class="row">
+        <button type="button" data-s="retry" hidden>다시 시도 · Retry</button>
+        <button value="close">닫기 · Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="lyricsDlg">
     <form method="dialog">
       <h2>가사 <span class="en">Lyrics</span></h2>
@@ -224,6 +244,8 @@
   </dialog>
   <div id="posterToast" hidden><span>곡이 남긴 무늬를 카드로 · Sound fingerprint</span><button type="button">지문 카드 만들기</button></div>
 
+  <div id="msgToast" role="status" hidden></div>
+
   <div id="tapBar" hidden>
     <div class="tap-now"><span>다음 줄 · Next</span><b id="tapLine"></b></div>
     <p>줄이 시작될 때 <kbd>Space</kbd> 또는 화면 누르기 · <kbd>Backspace</kbd> 한 줄 되돌리기 · <kbd>Esc</kbd> 취소</p>
@@ -247,7 +269,7 @@
   <script src="analysis.js?v=3"></script>
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=2"></script>
-  <script src="cosmos.js?v=4"></script>
+  <script src="cosmos.js?v=5"></script>
   <script src="ring.js?v=3"></script>
   <script src="nebula.js?v=4"></script>
   <script src="fluid.js?v=3"></script>
@@ -255,6 +277,7 @@
   <script src="score.js?v=2"></script>
   <script src="motion.js?v=1"></script>
   <script src="render.js?v=15"></script>
-  <script src="app.js?v=13"></script>
+  <script src="songs.js?v=1"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
