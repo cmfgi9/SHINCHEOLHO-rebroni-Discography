@@ -81,6 +81,10 @@
       this.P = MV.defaultPalette();
       this.sprites = new Map();
       this._syn = new Map();              // 공감각 색 캐시 — 배경이 없으면 setPalette가 불리지 않으므로 여기서도 만든다
+      this.motion = new MV.Motion();      // 움직임: smooth(부드럽게) · beat(박) · bar(마디) — 장식만 따르고 음표·가사·손짓은 그대로
+      this.mt = 0;                        // 움직임 시간(부드럽게면 곡 시각)
+      this.mdt = 0;                       // 이번 프레임에 장식이 나아가는 시간(부드럽게면 dt)
+      this.bgLight = 'soft';              // 배경 밝기: soft(은은하게 — 빛이 주인공) · bright(밝게) · full(원본 그대로)
       this.A = null;
       this.lyrics = [];
       this.bgs = [];        // 배경 목록 [{ el, kind:'image'|'video', w, h, blur, small, P }]
@@ -113,6 +117,7 @@
     reset() {
       this.rand = mulberry32(0x5eed1);
       this.clock = 0;
+      this.wall = 0;      // 움직임과 상관없이 고르게 가는 시계(설명 글이 나타났다 사라지는 시간)
       this.dynS = 0.15;
       this.parts.length = 0;
       this.nebula.reset(this.lite ? 600 : 1800);
@@ -160,12 +165,13 @@
     setFixedSize(s) { this.fixed = s; this.resize(); }
     get maxParts() { return this.lite ? 700 : 1500; }
     // 화면 구성(켜고 끈 층 등) — 내보내기용 시각화에 그대로 옮기고, 이후 프리셋의 바탕
-    getScene() { return { layers: { ...this.layers }, preset: this.preset, scoreDensity: this.scoreDensity }; }
-    setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; if (sc && sc.scoreDensity) this.scoreDensity = sc.scoreDensity; }
+    getScene() { return { layers: { ...this.layers }, preset: this.preset, scoreDensity: this.scoreDensity, motion: this.motion.mode, bgLight: this.bgLight }; }
+    setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; if (sc && sc.scoreDensity) this.scoreDensity = sc.scoreDensity; if (sc && sc.motion) this.motion.mode = sc.motion; if (sc && sc.bgLight) this.bgLight = sc.bgLight; }
+    get bgK() { return this.bgs.length ? (this.bgLight === 'full' ? 1 : this.bgLight === 'bright' ? 0.6 : 0) : 0; } // 배경을 덮는 어둠을 걷어 내는 정도
     setAspect(a) { this.aspect = a || 0; this.resize(); }
     dispose() { if (this.fluid) this.fluid.dispose(); if (this.terrain) this.terrain.dispose(); this.fluid = this.terrain = null; }
 
-    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this.score.setAnalysis(A); this._planBgs(); }
+    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this.score.setAnalysis(A); this.motion.setAnalysis(A); this._planBgs(); }
     setPalette(P) { this.P = P; this.sprites.clear(); this._syn = new Map(); }
     /* ---- 공감각: 높은 음은 색상 +30°, 낮은 음은 −30° (5° 단위로 나눠 캐시 — 스프라이트 수가 늘지 않게) ---- */
     pitchHue(m) {
@@ -295,12 +301,18 @@
     }
     _bgRect(b, dyn) {
       const W = this.W, H = this.H;
-      const zoom = 1.05 + 0.03 * dyn + 0.012 * this.beatPulse;
+      const mo = this.motion, on = mo.on;
+      const zoom = 1.05 + 0.03 * dyn + (on ? 0.028 * mo.kick(this.mt0) + (mo.bar ? 0.012 * mo.inhale(this.mt0) : 0) : 0.012 * this.beatPulse);
       const sc = Math.max(W / b.w, H / b.h) * zoom;
       const dw = b.w * sc, dh = b.h * sc;
       // 세로로 남는 그림은 위쪽(얼굴이 있는 곳)을 더 보이게 — 가로로 남으면 가운데
       const fy = dh > H * 1.02 ? 0.2 : 0.5;
-      return [(W - dw) / 2 + Math.sin(this.clock * 0.05) * W * 0.012, (H - dh) * fy + Math.cos(this.clock * 0.04) * H * 0.01, dw, dh];
+      let ox = (W - dw) / 2 + Math.sin(this.clock * 0.05) * W * 0.012, oy = (H - dh) * fy + Math.cos(this.clock * 0.04) * H * 0.01;
+      if (mo.bar) { // 마디마다 첫 박에 카메라가 새 자리로 옮겨 간다 (그림 끝이 보이지 않는 안에서)
+        const [px, py] = mo.pan(this.mt0);
+        ox = clamp(ox + px * W * 0.012, W - dw, 0); oy = clamp(oy + py * H * 0.009, H - dh, 0);
+      }
+      return [ox, oy, dw, dh];
     }
     /* ---- 밝은 곳 피하기: 배경의 밝기 지도(64px) — 밝은 곳(얼굴·하늘)일수록 진하게 ----
      * 이미지는 처음 쓸 때 한 번, 영상은 처음 그릴 수 있는 프레임으로 한 번 만든다(시간에 따라 바꾸지 않음). */
@@ -432,18 +444,23 @@
         return;
       }
       if (t <= this.lastT) return;
-      const p = this.ptr, P = this.P, lv = geo.secLevel;
+      const p = this.ptr, P = this.P, lv = geo.secLevel, mo = this.motion;
       while (p.beat < A.beats.length && A.beats[p.beat] <= t) {
         const strong = A.downbeat[p.beat];
+        if (mo.bar && !strong) { p.beat++; continue; } // 마디: 큰 움직임은 첫 박에만
         if (this.layers.rhythm) this.rings.push({ born: t, strong });
         this.beatPulse = strong ? 1 : 0.55;
         this.cosmos.onBeat(strong);
+        if (mo.on) { // 떠 있던 빛 가루가 박에 밀려난다
+          const k = (mo.bar ? 80 : strong ? 60 : 34) * geo.u;
+          for (const q of this.parts) if (q.kind !== 'spark') { const dx = q.x - geo.cx, dy = q.y - geo.cy, d = Math.sqrt(dx * dx + dy * dy) + 30; q.vx += (dx / d) * k; q.vy += (dy / d) * k; }
+        }
         if (strong && lv > 0.55) this.flash = Math.max(this.flash, 0.35 + 0.5 * lv);
         p.beat++;
       }
       while (p.kick < A.kick.length && A.kick[p.kick].t <= t) {
         const e = A.kick[p.kick++];
-        if (this.layers.rhythm) this.bumps.push({ x: this.W * (0.5 + (this.rand() - 0.5) * 0.5), born: t, amp: (8 + 26 * e.s) * (0.6 + 0.6 * this.dynS) });
+        if (this.layers.rhythm) this.bumps.push({ x: this.W * (0.5 + (this.rand() - 0.5) * 0.5), born: t, amp: (8 + 26 * e.s) * (0.6 + 0.6 * this.dynS) * (mo.bar ? 0.45 + 0.9 * mo.kick(t) : 1) });
       }
       while (p.snare < A.snare.length && A.snare[p.snare].t <= t) {
         const e = A.snare[p.snare++];
@@ -470,6 +487,8 @@
           });
         }
       }
+      // 마디 모드: 절정의 첫 박에서 한 번 크게 터진다 (성운·유체·지형은 각자 터뜨린다)
+      if (mo.bar) for (const d of mo.drops) if (d.big && d.t > this.lastT && d.t <= t) this._burst(geo, t);
       const si = this._section(t);
       if (si !== this.secIdx) {
         this.secIdx = si;
@@ -478,11 +497,28 @@
       }
     }
 
+    _burst(geo, t) {
+      const P = this.P;
+      this.flash = 1.6;
+      this.beatPulse = 2.4;   // 가운데 빛이 한 번 크게 부푼다
+      this.cosmos.rotV += 0.22;
+      if (this.layers.rhythm) for (const big of [1, 1.6, 2.3]) this.rings.push({ born: t, strong: true, big });
+      if (this.layers.particles) for (let i = 0; i < 2; i++) {
+        this._spawn(geo.cx, geo.cy, this.lite ? 60 : 130, { vmin: 60 * geo.u, vmax: 620 * geo.u, lmin: 1, lmax: 3, smin: 10 * geo.u, smax: 34 * geo.u, kind: i ? 'spark' : 'dot', cols: [P.highlight, P.accent, P.primary], alpha: 0.9 });
+      }
+    }
+
     /* ---- 한 프레임 ---- */
     frame(t, dt) {
       const ctx = this.ctx, W = this.W, H = this.H, P = this.P, A = this.A;
       dt = clamp(dt, 0, 0.1);
-      this.clock += dt;
+      // 움직임 시간: 장식은 mdt만큼, 소리를 따라가는 것(강약·색·가사·악보)은 dt만큼 나아간다
+      const mo = this.motion, run = mo.on && this.lastT >= 0 && t > this.lastT && t - this.lastT < 0.6;
+      const mdt = (this.mdt = run ? dt * clamp((mo.at(t) - mo.at(this.lastT)) / (t - this.lastT), 0, 8) : dt);
+      this.mt0 = t;
+      this.mt = mo.at(t);
+      this.clock += mdt;
+      this.wall += dt;
       let s = { dyn: 0.12, energy: 0.15, pitch: NaN, conf: 0, io: 0, ip: 0 };
       let secLevel = 0.3, climax = false;
       if (A) {
@@ -573,13 +609,13 @@
       let nebOn = this.layers.nebula || (A && this.layers.terrain && !terrOn);
       if (A && this.layers.fluid) {
         if (!this.fluid) this.fluid = new MV.Fluid(this.lite);
-        this.fluid.update(this, t, dt, A, s, geo, this.touchesPx);
+        this.fluid.update(this, t, mdt, A, s, geo, this.touchesPx);
         if (this.fluid.ok) this.fluid.draw(this, this.preset === 'fluid' ? 1.7 : 0.8);
         else nebOn = true;
       }
       if (A && nebOn) {
         const NS = Math.min(W, H) * 0.62;
-        this.nebula.update(t, dt, A, s, this.touchesPx.map((g) => ({ x: (g.x - geo.cx) / NS, y: (g.y - geo.cy) / NS, kind: g.kind, s: g.s, age: g.age })));
+        this.nebula.update(t, mdt, A, s, this.touchesPx.map((g) => ({ x: (g.x - geo.cx) / NS, y: (g.y - geo.cy) / NS, kind: g.kind, s: g.s, age: g.age })), mo);
         this.nebula.draw(this, geo);
       }
       if (terrOn) this.terrain.drawRibbon(this, t, dyn);
@@ -594,8 +630,8 @@
       if (A && this.layers.rhythm) this._drawRings(t, geo, dyn);
       if (A && this.layers.melody && !scoreOn) this._drawMelody(t, geo, s, dt, dyn);
       if (A && this.layers.rhythm) { this._drawHorizon(t, dyn); this._drawTwinkles(t); }
-      this._ambient(dt, dyn, A);
-      this._updateParts(dt);
+      this._ambient(mdt, dyn, A);
+      this._updateParts(mdt);
       if (this.layers.particles) this._drawParts();
       if (this.flash > 0.01) { this.ctx.fillStyle = rgba(P.primary, 0.07 * this.flash); this.ctx.fillRect(0, 0, W, H); }
       if (this.sweep) this._drawSweep(t);
@@ -624,14 +660,15 @@
     }
 
     _drawBg(dyn) {
-      const ctx = this.ctx, W = this.W, H = this.H, P = this.P;
+      const ctx = this.ctx, W = this.W, H = this.H, P = this.P, bk = this.bgK;
       if (this.bgCur >= 0) {
         ctx.fillStyle = rgba(P.shadow, 1);
         ctx.fillRect(0, 0, W, H);
         const e = this.bgFade * this.bgFade * (3 - 2 * this.bgFade);
         if (this.bgPrev >= 0) this._drawBgItem(this.bgs[this.bgPrev], 1, dyn);
         this._drawBgItem(this.bgs[this.bgCur], this.bgPrev >= 0 ? e : 1, dyn);
-        ctx.fillStyle = rgba(P.shadow, P.overlay + 0.08 - 0.14 * dyn);
+        // 배경 밝기: 덮는 어둠을 걷어 낸다. 원본 그대로여도 조용할 때 아주 조금 어두워지는 숨은 남긴다
+        ctx.fillStyle = rgba(P.shadow, (P.overlay + 0.08 - 0.14 * dyn) * (1 - bk) + 0.1 * (1 - dyn) * bk);
         ctx.fillRect(0, 0, W, H);
       } else {
         const g = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.85);
@@ -643,13 +680,13 @@
       // 비네팅: 조용할수록 가장자리가 어둡고(가까이), 클수록 열린다
       const v = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.25, W / 2, H * 0.45, Math.max(W, H) * 0.75);
       v.addColorStop(0, rgba(P.shadow, 0));
-      v.addColorStop(1, rgba(P.shadow, 0.75 - 0.4 * dyn));
+      v.addColorStop(1, rgba(P.shadow, (0.75 - 0.4 * dyn) * (1 - 0.82 * bk)));
       ctx.fillStyle = v;
       ctx.fillRect(0, 0, W, H);
       // 가사 읽기 좋게 아래쪽 띠
       const b = ctx.createLinearGradient(0, H * 0.62, 0, H);
       b.addColorStop(0, rgba(P.shadow, 0));
-      b.addColorStop(1, rgba(P.shadow, 0.5 + 0.3 * P.mood.lum));
+      b.addColorStop(1, rgba(P.shadow, (0.5 + 0.3 * P.mood.lum) * (1 - 0.85 * bk))); // 밝게 볼 때는 띠 대신 글자 뒤에만 그늘(_inkShade)
       ctx.fillStyle = b;
       ctx.fillRect(0, H * 0.62, W, H * 0.38);
     }
@@ -685,7 +722,7 @@
         v /= 7;
         this.chroma[p] += (v - this.chroma[p]) * k;
       }
-      this.rot += dt * (0.015 + 0.03 * dyn);
+      this.rot += this.mdt * (0.015 + 0.03 * dyn);
       const R = geo.R, pos = [];
       for (let p = 0; p < 12; p++) {
         const f = (p * 7) % 12;
@@ -747,9 +784,10 @@
       const life = 1.6;
       this.rings = this.rings.filter((r) => t - r.born < life && t >= r.born);
       for (const r of this.rings) {
-        const age = (t - r.born) / life;
-        const rad = geo.R * (0.25 + age * (r.strong ? 1.5 : 1.0) * (0.8 + 0.5 * dyn));
-        const a = Math.pow(1 - age, 2) * (r.strong ? 0.45 : 0.2) * (0.5 + dyn);
+        let age = (t - r.born) / life;
+        if (this.motion.on) age = 1 - (1 - age) * (1 - age) * (r.big ? 1 - age : 1); // 박에서 훅 퍼지고 천천히 잦아든다
+        const rad = geo.R * (0.25 + age * (r.strong ? 1.5 : 1.0) * (0.8 + 0.5 * dyn)) * (r.big || 1);
+        const a = Math.pow(1 - age, this.motion.on ? 1 : 2) * (r.strong ? 0.45 : 0.2) * (0.5 + dyn);
         ctx.strokeStyle = rgba(r.strong ? P.highlight : P.primary, a);
         ctx.lineWidth = r.strong ? 2 : 1.2;
         ctx.beginPath();
@@ -853,7 +891,7 @@
     }
 
     _shadeMelody(t, geo) {
-      const k = clamp((this.P.mood.lum - 0.2) / 0.35, 0, 1);
+      const k = clamp((this.P.mood.lum - 0.2) / 0.35, 0, 1) * (1 - 0.8 * this.bgK); // 배경을 밝게 볼 때는 얼굴·하늘에 얼룩이 지지 않게 걷는다
       if (k <= 0.02) return;
       const ctx = this.ctx, A = this.A, X = (tt) => geo.playX + (tt - t) * geo.pps;
       const sh = this._shadeSprite();
@@ -1020,6 +1058,7 @@
       const ctx = this.ctx, P = this.P;
       const a = age < 0.6 ? age / 0.6 : age > 2.2 ? Math.max(0, 1 - (age - 2.2)) : 1;
       const fs = clamp(this.W * 0.014, 12, 22);
+      if (this.bgK > 0) this._inkShade(this.W / 2, this.H * 0.075 + fs * 0.8, fs * 6, fs * 9, a);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `italic 500 ${fs * 1.6}px ${FONT_EN}`;
@@ -1031,9 +1070,17 @@
     }
 
     /* ---- 가사 ---- */
-    _dissolveAt(k) {
-      const L = this.lyrics, line = L[k];
-      return Math.min(line.end + 0.8, k + 1 < L.length ? L[k + 1].t : Infinity);
+    _dissolveAt(k) { return this._fade(k).at; }
+    /* 줄이 사라지는 때와 빠르기 { at, dur, lift }.
+     * 다음 줄과 사이가 뜨면 1.3초에 걸쳐 흩어진다. 쉼 없이 이어지면 두 줄이 같은 자리에서 겹치므로,
+     * 마지막 글자를 부르고 나서 되도록 일찍, 짧게, 한 줄 위로 비켜나며(lift) 흩어진다 */
+    _fade(k) {
+      const L = this.lyrics, line = L[k], nx = L[k + 1];
+      const at = Math.min(line.end + 0.8, nx ? nx.t : Infinity);
+      if (!nx || at + 1.3 <= nx.t - 0.35) return { at, dur: 1.3, lift: 0 };
+      const last = line.chars.length ? line.chars[line.chars.length - 1].t : line.t;
+      const a = Math.min(at, Math.max(last + 0.2, nx.t - 0.55)), dur = clamp(nx.t + 0.15 - a, 0.45, 1.3);
+      return { at: a, dur, lift: clamp((1.3 - dur) / 0.5, 0, 1) };
     }
 
     _layout(line, fs) {
@@ -1065,14 +1112,18 @@
       this._breath = breath * (0.5 + 0.5 * dyn);
       for (let k = Math.max(0, li - 1); k <= li; k++) {
         const line = L[k];
-        const ds = this._dissolveAt(k);
-        if (t > ds + 1.3 || t < line.t - 0.35) continue;
-        const d = t > ds ? (t - ds) / 1.3 : 0;
-        const appear = clamp((t - (line.t - 0.35)) / 0.35, 0, 1);
+        const fd = this._fade(k), ds = fd.at;
+        // 새 줄은 0.35초 앞서 떠오른다. 앞 줄이 아직 제자리에 있으면 비켜날 때까지 기다린다
+        const late = k > 0 ? this._fade(k - 1).at + 0.08 - (line.t - 0.35) : 0, t0 = late > 0 ? Math.min(line.t - 0.05, line.t - 0.35 + late) : line.t - 0.35;
+        if (t > ds + fd.dur || t < t0) continue;
+        const d = t > ds ? (t - ds) / fd.dur : 0;
+        const up = d > 0 ? fd.lift * (1 - Math.pow(1 - Math.min(1, (t - ds) / 0.28), 3)) : 0;
+        const appear = clamp((t - t0) / (late > 0 ? Math.max(0.12, line.t - t0) : 0.35), 0, 1);
         let f = fs;
         const lay0 = this._layout(line, fs);
         if (lay0.total > W * 0.86) f = Math.floor((fs * W * 0.86) / lay0.total);
-        this._drawLine(line, k, W / 2, baseY, f, t, d, appear, dyn);
+        if (this.bgK > 0) this._inkShade(W / 2, baseY + fs * (0.35 - up * 1.35), Math.min(lay0.total, W * 0.86), fs * 6.5, appear * (1 - d));
+        this._drawLine(line, k, W / 2, baseY - up * f * 1.35, f, t, d, appear, dyn);
       }
       const nx = L[li + 1];
       if (nx && nx.t - t < 4 && nx.t - t > 0.35) {
@@ -1083,6 +1134,21 @@
         ctx.fillStyle = rgba(P.highlight, a);
         ctx.fillText(nx.text, W / 2, baseY + fs * 1.5);
       }
+    }
+
+    /* 배경을 밝게 볼 때: 화면 전체를 어둡게 하는 대신 글자 뒤에만 옅은 그늘.
+     * 상자처럼 보이지 않게 글자보다 훨씬 넓고 천천히 옅어진다 (cx, cy 가운데 · w 글자 폭 · h 그늘 높이) */
+    _inkShade(cx, cy, w, h, a) {
+      if (a <= 0.02) return;
+      const ctx = this.ctx, sh = this._shadeSprite(), e = Math.min(h * 0.75, w * 0.6 + h * 0.3);
+      w = Math.max(2, w - e * 0.5);
+      const x0 = cx - w / 2;
+      ctx.globalAlpha = a * this.bgK * clamp(0.4 + 0.75 * this.P.mood.lum, 0, 0.85);
+      // 가운데는 고르게, 양 끝만 둥글게 (둥근 그늘 그림의 왼쪽 반·가운데 줄·오른쪽 반)
+      ctx.drawImage(sh, 0, 0, 32, 64, x0 - e, cy - h / 2, e, h);
+      ctx.drawImage(sh, 31, 0, 2, 64, x0, cy - h / 2, w, h);
+      ctx.drawImage(sh, 32, 0, 32, 64, x0 + w, cy - h / 2, e, h);
+      ctx.globalAlpha = 1;
     }
 
     _drawLine(line, k, cx, cy, fs, t, d, appear, dyn) {

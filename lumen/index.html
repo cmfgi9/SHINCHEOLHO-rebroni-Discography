@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=9" />
+  <link rel="stylesheet" href="lumen.css?v=10" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -92,6 +92,15 @@
           <option value="1:1">1:1 정사각</option>
         </select>
       </label>
+      <div class="dens wide" id="motionRow">
+        <span>움직임 <span class="en">Motion</span></span>
+        <div class="seg" role="group" aria-label="움직임 · Motion">
+          <button type="button" data-motion="smooth">부드럽게<span class="en">Smooth</span></button>
+          <button type="button" data-motion="beat">박<span class="en">Beat</span></button>
+          <button type="button" data-motion="bar">마디<span class="en">Bar</span></button>
+        </div>
+        <small id="motionNote" hidden></small>
+      </div>
       <label><input type="checkbox" data-layer="cosmos" checked /> 소수 우주 <span class="en">Prime Cosmos</span></label>
       <label><input type="checkbox" data-layer="ring" /> 나이테 <span class="en">Sound Ring</span></label>
       <label><input type="checkbox" data-layer="nebula" /> 빛의 성운 <span class="en">Nebula · Flow</span></label>
@@ -115,11 +124,21 @@
       <label><input type="checkbox" data-layer="syn" checked /> 공감각 색·모양 <span class="en">Synesthesia</span></label>
       <label><input type="checkbox" data-layer="mask" checked /> 밝은 곳 피하기 <span class="en">Protect bright areas</span></label>
       <label><input type="checkbox" data-layer="blur" /> 배경 흐리게 <span class="en">Soft background</span></label>
+      <div class="dens wide" id="lightRow">
+        <span>배경 밝기 <span class="en">Background light</span></span>
+        <div class="seg" role="group" aria-label="배경 밝기 · Background light">
+          <button type="button" data-light="soft">은은하게<span class="en">Dim</span></button>
+          <button type="button" data-light="bright">밝게<span class="en">Bright</span></button>
+          <button type="button" data-light="full">원본<span class="en">Original</span></button>
+        </div>
+        <small id="lightNote" hidden>배경을 넣으면 고를 수 있어요 · Add a background first</small>
+      </div>
       <div class="listen">
         <span>듣기 <span class="en">Listening</span><b id="listenInfo"></b></span>
         <button type="button" id="listenOpen">고치기 · Fix</button>
       </div>
       <p class="gest-hint">화면을 누르고 있으면 빛이 끌려오고, 톡 치면 밀려나요. <span class="en">Hold to pull light, tap to push.</span></p>
+      <p class="gest-hint" id="motionHint" hidden>장면은 박에 맞추고, 악보와 손짓은 그대로입니다. <span class="en">The scene follows the beat; score and gestures keep their own time.</span></p>
       <button type="button" id="gestClear" disabled>손짓 지우기 · Clear (0)</button>
     </div>
   </div>
@@ -228,13 +247,14 @@
   <script src="analysis.js?v=3"></script>
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=2"></script>
-  <script src="cosmos.js?v=3"></script>
-  <script src="ring.js?v=2"></script>
-  <script src="nebula.js?v=3"></script>
-  <script src="fluid.js?v=2"></script>
-  <script src="terrain.js?v=2"></script>
-  <script src="score.js?v=1"></script>
-  <script src="render.js?v=14"></script>
-  <script src="app.js?v=12"></script>
+  <script src="cosmos.js?v=4"></script>
+  <script src="ring.js?v=3"></script>
+  <script src="nebula.js?v=4"></script>
+  <script src="fluid.js?v=3"></script>
+  <script src="terrain.js?v=3"></script>
+  <script src="score.js?v=2"></script>
+  <script src="motion.js?v=1"></script>
+  <script src="render.js?v=15"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

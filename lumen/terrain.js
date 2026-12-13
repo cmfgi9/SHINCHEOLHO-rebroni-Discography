@@ -227,12 +227,12 @@ void main() {
       return this.heights[r * this.NC + c];
     }
     // 카메라: 시간만으로 정해진다
-    camera(t, W, H) {
+    camera(t, W, H, rise = 0) {
       const A = this.A, io = clamp(Math.round((t - A.offO) * A.fpsO), 0, A.dyn.length - 1);
       // 강약·절정 직전은 0.6초 평균으로(흔들림 없이)
       let d = 0, b = 0, n = 0;
       for (let k = -9; k <= 9; k += 3) { const j = clamp(io + k, 0, A.dyn.length - 1); d += A.dyn[j]; b += A.build[j]; n++; }
-      d /= n; b /= n;
+      d /= n; b = b / n + rise * 0.35;
       const z = t * SPEED, sway = Math.sin(t * 0.21) * 0.15 + Math.sin(t * 0.077) * 0.1;
       const camH = this._groundAt(t) + 0.85 + 0.35 * d + 1.3 * b; // 절정 직전엔 높이 올라 다가올 산을 본다
       const eye = [sway, camH, z - 2.6];
@@ -258,15 +258,16 @@ void main() {
       }
       if (!this.ok) return;
       if (this.A !== A) this._build(A);
-      const gl = this.gl, W = vis.W, H = vis.H, P = vis.P;
+      const gl = this.gl, W = vis.W, H = vis.H, P = vis.P, mo = vis.motion, D = mo.drops;
       const pw = vis.cv.width, ph = vis.cv.height;
       if (this.cv.width !== pw || this.cv.height !== ph) { this.cv.width = pw; this.cv.height = ph; }
       // 터지는 순간: 선이 번쩍
-      if (this.lastT < 0 || t < this.lastT || t - this.lastT > 0.5) { this.dropI = 0; while (this.dropI < A.drops.length && A.drops[this.dropI].t <= t) this.dropI++; }
-      while (this.dropI < A.drops.length && A.drops[this.dropI].t <= t) this.flash = Math.max(this.flash, 0.6 + 0.8 * A.drops[this.dropI++].s);
+      if (this.lastT < 0 || t < this.lastT || t - this.lastT > 0.5) { this.dropI = 0; while (this.dropI < D.length && D[this.dropI].t <= t) this.dropI++; }
+      while (this.dropI < D.length && D[this.dropI].t <= t) this.flash = Math.max(this.flash, (mo.bar ? 0.3 : 0.6) + 0.8 * D[this.dropI++].s);
       this.flash *= Math.pow(0.08, Math.max(0, dt));
       this.lastT = t;
-      const cam = (this.cam = this.camera(t, W, H));
+      // 박·마디 모드: 카메라가 박에서 앞으로 훅 나아간다('지금' 띠와 음표는 제 시각 그대로 — 0.3초 넘게 앞서지 않게)
+      const cam = (this.cam = this.camera(mo.at(t, 0.3), W, H, mo.bar ? 0.5 * mo.inhale(t) : 0));
       gl.viewport(0, 0, pw, ph);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

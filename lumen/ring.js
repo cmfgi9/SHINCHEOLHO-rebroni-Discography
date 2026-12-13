@@ -62,11 +62,11 @@
     }
 
     // g 위 (cx, cy) 반지름 R에 표본 i0..i1 구간을 그린다
-    _paint(g, cx, cy, R, P, i0, i1, alpha, withDots) {
+    _paint(g, cx, cy, R, P, i0, i1, alpha, withDots, dotsOnly) {
       const S = this.S;
       if (!S) return;
       g.lineCap = 'round';
-      for (let i = Math.max(0, i0); i < Math.min(S.n - 1, i1); i++) {
+      if (!dotsOnly) for (let i = Math.max(0, i0); i < Math.min(S.n - 1, i1); i++) {
         const base = P.pitchColors[S.pc[i]];
         const m = S.mix[i], col = [base[0] + (P.highlight[0] - base[0]) * (1 - m) * 0.6, base[1] + (P.highlight[1] - base[1]) * (1 - m) * 0.6, base[2] + (P.highlight[2] - base[2]) * (1 - m) * 0.6];
         g.strokeStyle = rgba(col, S.a[i] * alpha);
@@ -111,28 +111,33 @@
     // 화면에 그리기: 희미한 전체(앞으로 올 모양) + 지나간 부분(빛남) + 지금 위치의 빛
     draw(vis, t, geo, dyn) {
       if (!this.S) return;
-      const ctx = vis.ctx, P = vis.P;
+      const ctx = vis.ctx, P = vis.P, mt = vis.mt, split = vis.motion.on;
       const R = Math.min(geo.W, geo.H) * 0.42 * (geo.ringScale || 1), dpr = vis.cv.width / vis.W;
       const half = R * 1.06, D = Math.ceil(half * 2 * dpr);
       const key = D + '|' + P.highlight.join() + P.pitchColors.map((c) => c.join()).join();
       let c = this.cache;
       if (!c || c.key !== key) {
-        c = this.cache = { key, ghost: document.createElement('canvas'), lit: document.createElement('canvas'), upto: 0 };
+        c = this.cache = { key, ghost: document.createElement('canvas'), lit: document.createElement('canvas'), upto: 0, dots: 0, split };
         c.ghost.width = c.ghost.height = c.lit.width = c.lit.height = D;
         this._paint(c.ghost.getContext('2d'), D / 2, D / 2, R * dpr, P, 0, this.S.n, 0.08, false);
       }
-      const want = clamp(Math.floor(t * SPS) + 1, 0, this.S.n);
+      // 박·마디 모드에서는 결이 박에 훅 자라고(mt), 음표 점은 제 시각(t)에 찍힌다
+      const want = clamp(Math.floor(mt * SPS) + 1, 0, this.S.n), wantD = clamp(Math.floor(t * SPS) + 1, 0, this.S.n);
       const lg = c.lit.getContext('2d');
-      if (want < c.upto) { lg.clearRect(0, 0, D, D); c.upto = 0; }
-      if (want > c.upto) { this._paint(lg, D / 2, D / 2, R * dpr, P, c.upto, want, 1, true); c.upto = want; }
+      if (want < c.upto || wantD < c.dots || split !== c.split) { lg.clearRect(0, 0, D, D); c.upto = c.dots = 0; c.split = split; }
+      if (!split) { if (want > c.upto) { this._paint(lg, D / 2, D / 2, R * dpr, P, c.upto, want, 1, true); c.upto = c.dots = want; } }
+      else {
+        if (want > c.upto) { this._paint(lg, D / 2, D / 2, R * dpr, P, c.upto, want, 1, false); c.upto = want; }
+        if (wantD > c.dots) { this._paint(lg, D / 2, D / 2, R * dpr, P, c.dots, wantD, 1, true, true); c.dots = wantD; }
+      }
       const x0 = geo.cx - half, y0 = geo.cy - half;
       ctx.globalAlpha = 1;
       ctx.drawImage(c.ghost, x0, y0, half * 2, half * 2);
       ctx.globalAlpha = (0.42 + 0.3 * dyn) * (1 - 0.45 * vis.P.mood.lum); // 밝은 배경에서는 하얗게 타지 않게
       ctx.drawImage(c.lit, x0, y0, half * 2, half * 2);
       // 지금 그리고 있는 끝: 빛 구슬
-      const [r, th] = this.pos(clamp(t, 0, this.A.duration));
-      const i = clamp(Math.floor(t * SPS), 0, this.S.n - 1), sz = R * (0.05 + 0.1 * dyn);
+      const [r, th] = this.pos(clamp(mt, 0, this.A.duration));
+      const i = clamp(Math.floor(mt * SPS), 0, this.S.n - 1), sz = R * (0.05 + 0.1 * dyn);
       ctx.globalAlpha = 0.9;
       ctx.drawImage(vis._sprite(P.pitchColors[this.S.pc[i]]), geo.cx + Math.cos(th) * r * R - sz / 2, geo.cy + Math.sin(th) * r * R - sz / 2, sz, sz);
       ctx.globalAlpha = 1;
