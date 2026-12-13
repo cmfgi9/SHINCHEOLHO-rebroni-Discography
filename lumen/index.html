@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=11" />
+  <link rel="stylesheet" href="lumen.css?v=12" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -123,6 +123,8 @@
         </div>
         <small id="densNote" hidden></small>
       </div>
+      <label title="다시 나오는 구간마다 같은 꽃이 돌아옵니다"><input type="checkbox" data-layer="motif" checked /> 돌아오는 빛 <span class="en">Returning light</span></label>
+      <small id="motifNote" hidden></small>
       <label><input type="checkbox" data-layer="harmony" checked /> 화성 별자리 <span class="en">Harmony</span></label>
       <label><input type="checkbox" data-layer="rhythm" checked /> 박·타격 <span class="en">Rhythm</span></label>
       <label><input type="checkbox" data-layer="lyrics" checked /> 가사 <span class="en">Lyrics</span></label>
@@ -266,7 +268,8 @@
   </div>
   <div id="dropHint" hidden>여기에 놓기 · Drop files</div>
 
-  <script src="analysis.js?v=3"></script>
+  <script src="analysis.js?v=4"></script>
+  <script src="form.js?v=1"></script>
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=2"></script>
   <script src="cosmos.js?v=5"></script>
@@ -276,8 +279,9 @@
   <script src="terrain.js?v=3"></script>
   <script src="score.js?v=2"></script>
   <script src="motion.js?v=1"></script>
-  <script src="render.js?v=15"></script>
+  <script src="motif.js?v=1"></script>
+  <script src="render.js?v=16"></script>
   <script src="songs.js?v=1"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

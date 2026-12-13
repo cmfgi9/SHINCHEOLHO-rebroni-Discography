@@ -263,6 +263,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 .pop .dens .seg button:hover { background: rgba(255, 255, 255, 0.07); }
 .pop .dens .seg button.on { background: rgba(255, 255, 255, 0.16); box-shadow: 0 -2px 0 var(--accent) inset; }
 .pop .dens small { flex: 1 0 100%; font-size: 12px; line-height: 1.5; color: var(--accent); }
+.pop #motifNote { display: block; margin: -4px 0 2px; padding-left: 22px; font-size: 12px; line-height: 1.5; color: var(--accent); }
+.pop #motifNote[hidden] { display: none; }
 .pop .dens.wide { padding-left: 0; margin: 0; }
 .pop .dens.wide > span { flex: 1 0 100%; }
 .pop .dens .seg button:disabled { opacity: 0.35; cursor: default; background: transparent; }
