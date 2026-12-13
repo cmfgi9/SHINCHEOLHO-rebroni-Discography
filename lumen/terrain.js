@@ -151,7 +151,7 @@ void main() {
       const lb = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < t) lo = m + 1; else hi = m; } return lo; };
       const bars = A.beats.filter((_, k) => A.downbeat[k]);
       const phase = (arr, t) => {
-        if (!arr.length) return t * 2;
+        if (!arr.length) return 0.5 + t * 1e-5; // 박이 없는 곡: 박·마디 가로선을 긋지 않는다
         const k = lb(arr, t);
         if (k <= 0) return (t - arr[0]) / Math.max(0.2, (arr[1] || arr[0] + 0.5) - arr[0]);
         if (k >= arr.length) return arr.length - 1 + (t - arr[arr.length - 1]) / 0.5;

@@ -80,15 +80,18 @@
     return a[a.length >> 1];
   }
 
-  async function toMono(buffer) {
+  // 가운데(L+R)와 옆(L−R) 소리로 나눠 받는다 — 노래·베이스·킥은 가운데, 패드·기타·건반은 옆으로 퍼져 있는 경우가 많다
+  async function toMidSide(buffer) {
     const len = Math.max(1, Math.ceil(buffer.duration * SR));
-    const oc = new OfflineAudioContext(1, len, SR);
+    const oc = new OfflineAudioContext(2, len, SR);
     const s = oc.createBufferSource();
     s.buffer = buffer;
     s.connect(oc.destination);
     s.start();
     const r = await oc.startRendering();
-    return r.getChannelData(0);
+    const mid = r.getChannelData(0), side = r.getChannelData(1);
+    for (let i = 0; i < mid.length; i++) { const L = mid[i], R = side[i]; mid[i] = (L + R) / 2; side[i] = (L - R) / 2; }
+    return { mid, side };
   }
 
   // 적응형 문턱 + 국소 최대 + 최소 간격으로 봉우리 찾기
@@ -116,10 +119,14 @@
     return out.map((p) => ({ i: p.i, s: clamp01(p.v / ref) }));
   }
 
-  MV.analyze = async function (audioBuffer, onProgress) {
+  // 멜로디를 찾을 때 덜어 낼 것: 옆으로 퍼진 소리(side)와 오래 깔리는 반주(bg). 보컬만 있는 파일은 덜어 낼 것이 없다
+  const FROM_MIX = { side: 1, bg: 0.5 }, FROM_VOICE = { side: 0, bg: 0 }, BG_SEC = 1.2;
+  /* opts.voice = true: 보컬만 있는 파일 — 멜로디·구절만 읽는다(박·구간은 원곡에서) */
+  MV.analyze = async function (audioBuffer, onProgress, opts) {
+    const voiceOnly = !!(opts && opts.voice), MEL = voiceOnly ? FROM_VOICE : FROM_MIX;
     const prog = (p, label) => onProgress && onProgress(p, label);
     prog(0.01, '소리를 고르는 중 · Preparing');
-    const x = await toMono(audioBuffer);
+    const { mid: x, side } = await toMidSide(audioBuffer);
     const len = x.length;
     const duration = audioBuffer.duration;
 
@@ -200,31 +207,23 @@
     const KC = 4;
     const candM = new Float32Array(n2 * KC), candV = new Float32Array(n2 * KC), candN = new Uint8Array(n2);
     const best = new Float32Array(n2), peaky = new Float32Array(n2), fE = new Float32Array(n2);
-    const chroma = new Float32Array(n2 * 12);
+    const chroma = new Float32Array(n2 * 12), lowC = new Float32Array(n2 * 12); // lowC: 베이스(60~250Hz)의 12음
+    const lb0 = Math.round(60 / bw2), lb1 = Math.round(250 / bw2);
     const loc = [];
-    for (let i = 0; i < n2; i++) {
-      const off = i * H2;
-      for (let k = 0; k < N2; k++) {
-        const v = off + k < len ? x[off + k] : 0;
-        re2[k] = v * w2[k];
-        im2[k] = 0;
-      }
-      fft2(re2, im2);
-      let e = 0;
-      for (let k = 0; k < half2; k++) {
-        const m = Math.sqrt(re2[k] * re2[k] + im2[k] * im2[k]);
-        spec[k] = Math.sqrt(m);
-        const p = pcOf[k];
-        if (p >= 0) { chroma[i * 12 + p] += m; e += m * m; }
-      }
-      fE[i] = e;
+    // 오래 깔리는 반주(패드·지속음)를 빼기 위해 앞뒤 BGR 프레임 평균을 이동하며 구한다 → 배음 합산은 BGR 프레임 늦게
+    const BGR = Math.round((BG_SEC * SR) / H2), RN = 2 * BGR + 1, MB = MAXB + 2;
+    const ring = new Float32Array(RN * MB), bg = new Float64Array(MB), raw = spec;
+    const work = new Float32Array(half2);
+    const salience = (i) => {
+      const cntB = Math.min(n2 - 1, i + BGR) - Math.max(0, i - BGR) + 1, off = (i % RN) * MB;
+      for (let k = 0; k < MB; k++) { const v = ring[off + k] - (MEL.bg * bg[k]) / cntB; work[k] = v > 0 ? v : 0; }
       let bv = 0, sum = 0;
       for (let c = 0; c < NC; c++) {
         let s = 0;
         for (let h = 0; h < NH; h++) {
           const b = hb[c * NH + h];
           if (b < 0) break;
-          const a0 = spec[b - 1], a1 = spec[b], a2 = spec[b + 1];
+          const a0 = work[b - 1], a1 = work[b], a2 = work[b + 1];
           s += hw[c * NH + h] * (a1 > a0 ? (a1 > a2 ? a1 : a2) : a0 > a2 ? a0 : a2);
         }
         s *= 0.85 + (0.3 * c) / NC; // 같은 조건이면 위쪽 선율(노래)을 조금 더 믿는다 — 베이스·패드 억제
@@ -249,6 +248,37 @@
         candV[i * KC + j] = sal[c];
       }
       candN[i] = cnt;
+    };
+    const pushFrame = (i) => {
+      const off = (i % RN) * MB;
+      if (i - RN >= 0) for (let k = 0; k < MB; k++) bg[k] -= ring[off + k];
+      for (let k = 0; k < MB; k++) { ring[off + k] = raw[k]; bg[k] += raw[k]; }
+      if (i - BGR >= 0) salience(i - BGR);
+      if (i === n2 - 1) for (let j = Math.max(0, n2 - BGR); j < n2; j++) {
+        const o = j - BGR - 1;
+        if (o >= 0) { const q = (o % RN) * MB; for (let k = 0; k < MB; k++) bg[k] -= ring[q + k]; }
+        salience(j);
+      }
+    };
+    for (let i = 0; i < n2; i++) {
+      const off = i * H2;
+      for (let k = 0; k < N2; k++) {
+        const j = off + k;
+        re2[k] = j < len ? x[j] * w2[k] : 0;
+        im2[k] = j < len ? side[j] * w2[k] : 0; // 옆소리는 허수 자리에 — FFT 한 번으로 둘 다 얻는다
+      }
+      fft2(re2, im2);
+      let e = 0;
+      for (let k = 0; k < half2; k++) {
+        const q = k ? N2 - k : 0;
+        const mr = (re2[k] + re2[q]) / 2, mi = (im2[k] - im2[q]) / 2, sr = (im2[k] + im2[q]) / 2, si = (re2[q] - re2[k]) / 2;
+        const m = Math.sqrt(mr * mr + mi * mi), sd = Math.sqrt(sr * sr + si * si);
+        spec[k] = Math.sqrt(Math.max(0, m - MEL.side * sd));
+        const p = pcOf[k];
+        if (p >= 0) { chroma[i * 12 + p] += m; e += m * m; if (k >= lb0 && k <= lb1) lowC[i * 12 + p] += m; }
+      }
+      fE[i] = e;
+      pushFrame(i);
       if ((i & 255) === 0) { prog(0.26 + 0.42 * (i / n2)); await yieldUI(); }
     }
     const fpsP = SR / H2, offP = N2 / 2 / SR;
@@ -309,27 +339,48 @@
     const pLo = Math.min(2.2, percentile(peaky, 0.3)), pHi = Math.max(pLo + 0.5, percentile(peaky, 0.93));
     // 주변 몇 초 안의 '가장 또렷한 소리'를 기준으로: 노래가 쉬는 틈의 반주(패드)는 멜로디로 치지 않는다
     const locRef = movingAvg(best, Math.round(2.5 * fpsP));
-    const conf = new Float32Array(n2);
+    const conf = new Float32Array(n2), path = new Float32Array(n2).fill(NaN);
     let pitch = new Float32Array(n2).fill(NaN);
     for (let i = 0; i < n2; i++) {
-      if (sel[i] < 0 || fE[i] < eGate) continue;
+      if (sel[i] < 0) continue;
+      path[i] = candM[i * KC + sel[i]];
+      if (fE[i] < eGate) continue;
       const v = candV[i * KC + sel[i]];
       const ref = Math.max(0.5 * vRef, 1.25 * locRef[i]);
-      const c = clamp01((peaky[i] - pLo) / (pHi - pLo)) * clamp01((v - 0.3 * vRef) / (0.45 * vRef)) * clamp01((v - 0.5 * ref) / (0.35 * ref));
-      conf[i] = c;
-      if (c > 0.3) pitch[i] = candM[i * KC + sel[i]];
+      conf[i] = Math.pow(clamp01((peaky[i] - pLo) / (pHi - pLo)), 0.35) * clamp01((v - 0.3 * vRef) / (0.45 * vRef)) * clamp01((v - 0.5 * ref) / (0.35 * ref));
     }
-    // 짧은 섬 제거 + 5점 중앙값
+    /* 프레임마다 따로 판정하면 노래 한 음이 여러 조각으로 끊긴다.
+     * 높이가 매끄럽게 이어지는 선을 통째로 보고, 평균이 또렷하면 그 음 전체를 살린다(자음·숨으로 빈 곳에서만 나눈다) */
     {
-      let s = -1;
-      for (let i = 0; i <= n2; i++) {
-        const voiced = i < n2 && !Number.isNaN(pitch[i]);
-        if (voiced && s < 0) s = i;
-        if (!voiced && s >= 0) {
-          if (i - s < 4) for (let k = s; k < i; k++) pitch[k] = NaN;
-          s = -1;
+      const LO = 0.06, HI = 0.48, MIN = 4, GAP = 0.06 * fpsP, LEN = 0.15 * fpsP;
+      const keep = (u, v) => {
+        if (v - u < MIN) return;
+        let m = 0;
+        for (let i = u; i < v; i++) m += conf[i];
+        if ((m / (v - u)) * Math.sqrt(Math.min(1, (v - u) / LEN)) < HI) return;
+        for (let i = u; i < v; i++) pitch[i] = path[i];
+      };
+      const segment = (u, v) => {
+        while (u < v && conf[u] < LO) u++;
+        while (v > u && conf[v - 1] < LO) v--;
+        let from = u, gap = 0;
+        for (let i = u; i < v; i++) {
+          if (conf[i] < LO) { gap++; continue; }
+          if (gap > GAP) { keep(from, i - gap); from = i; }
+          gap = 0;
         }
+        keep(from, v);
+      };
+      let from = 0, ref = path[0];
+      for (let i = 1; i <= n2; i++) {
+        if (i < n2 && Math.abs(path[i] - ref) < 0.8) { ref = ref * 0.7 + path[i] * 0.3; continue; }
+        segment(from, i);
+        from = i;
+        ref = path[i];
       }
+    }
+    // 5점 중앙값
+    {
       const out = new Float32Array(n2).fill(NaN);
       const w = [];
       for (let i = 0; i < n2; i++) {
@@ -408,90 +459,10 @@
     }
     const key = detectKey(keyAcc);
 
-    /* ---------- 4. 박자 ---------- */
+    /* ---------- 4. 타격 세기 곡선 (박자의 재료) ---------- */
     prog(0.76, '박자를 찾는 중 · Beats');
     await yieldUI();
-    let env = new Float32Array(n1);
-    {
-      const m = movingAvg(flux, Math.round(0.2 * fpsO));
-      let s2 = 0;
-      for (let i = 0; i < n1; i++) { env[i] = Math.max(0, flux[i] - m[i]); s2 += env[i] * env[i]; }
-      const sd = Math.sqrt(s2 / n1) || 1;
-      for (let i = 0; i < n1; i++) env[i] /= sd;
-      env = movingAvg(env, 1);
-    }
-    let bpm = 0, beats = [], downbeat = [];
-    {
-      const minL = Math.round((fpsO * 60) / 200), maxL = Math.round((fpsO * 60) / 50);
-      const ac = new Float32Array(maxL + 2);
-      for (let L = minL; L <= maxL + 1; L++) {
-        let s = 0;
-        for (let i = 0; i + L < n1; i++) s += env[i] * env[i + L];
-        ac[L] = s / (n1 - L);
-      }
-      let bL = minL, bS = -1;
-      for (let L = minL; L <= maxL; L++) {
-        const b = (60 * fpsO) / L;
-        const w = Math.exp(-0.5 * Math.pow(Math.log2(b / 115) / 0.9, 2));
-        const s = ac[L] * w;
-        if (s > bS) { bS = s; bL = L; }
-      }
-      let Lf = bL;
-      if (bL > minL && bL < maxL) {
-        const den = ac[bL - 1] - 2 * ac[bL] + ac[bL + 1];
-        if (den !== 0) Lf = bL + Math.max(-0.5, Math.min(0.5, (0.5 * (ac[bL - 1] - ac[bL + 1])) / den));
-      }
-      bpm = (60 * fpsO) / Lf;
-      while (bpm < 70) bpm *= 2;
-      while (bpm >= 180) bpm /= 2;
-      const P = (60 * fpsO) / bpm;
-      // Ellis 동적계획법
-      const C = new Float32Array(n1), back = new Int32Array(n1).fill(-1);
-      const tight = 100;
-      const lo2 = Math.round(2 * P), hi2 = Math.max(1, Math.round(P / 2));
-      for (let t = 0; t < n1; t++) {
-        let bv = -1e9, bi = -1;
-        for (let tau = Math.max(0, t - lo2); tau <= t - hi2; tau++) {
-          const lr = Math.log((t - tau) / P);
-          const v = C[tau] - tight * lr * lr;
-          if (v > bv) { bv = v; bi = tau; }
-        }
-        C[t] = env[t] + (bi >= 0 ? Math.max(0, bv) : 0);
-        back[t] = bv > 0 ? bi : -1;
-      }
-      let te = n1 - 1, tv = -1e9;
-      for (let t = Math.max(0, n1 - Math.round(P)); t < n1; t++) if (C[t] > tv) { tv = C[t]; te = t; }
-      const bf = [];
-      for (let t = te; t >= 0; t = back[t]) { bf.push(t); if (back[t] < 0) break; }
-      bf.reverse();
-      // 소리가 거의 없는 구간의 박은 버린다
-      const eS = movingAvg(dynRaw, Math.round(0.5 * fpsO));
-      const bt = bf.filter((i) => eS[i] > 0.12);
-      beats = bt.map((i) => i / fpsO + offO);
-      // 강박 위상: 저음 타격 + 화성 변화
-      const chromaAt = (t) => Math.max(0, Math.min(n2 - 1, Math.round((t - offP) * fpsP)));
-      const feat = beats.map((t, k) => {
-        const i = bt[k];
-        let lo = 0;
-        for (let d = -3; d <= 3; d++) if (i + d >= 0 && i + d < n1) lo = Math.max(lo, fLow[i + d]);
-        let ch = 0;
-        if (k > 0 && k < beats.length - 1) {
-          const a = meanChroma(chroma, chromaAt(beats[k - 1]), chromaAt(t));
-          const b = meanChroma(chroma, chromaAt(t), chromaAt(beats[k + 1]));
-          ch = 1 - cosSim(a, b);
-        }
-        return { lo, ch };
-      });
-      const loRef = percentile(feat.map((f) => f.lo), 0.9) || 1;
-      const chRef = percentile(feat.map((f) => f.ch), 0.9) || 1;
-      let bestPh = 0, bestSc = -1;
-      for (let ph = 0; ph < 4; ph++) {
-        let s = 0;
-        for (let k = ph; k < feat.length; k += 4) s += feat[k].lo / loRef + 1.2 * (feat[k].ch / chRef);
-        if (s > bestSc) { bestSc = s; bestPh = ph; }
-      }
-      downbeat = beats.map((_, k) => (k - bestPh) % 4 === 0);
-    }
+    const env = onsetOf(flux, fpsO);
 
     /* ---------- 5. 타격 이벤트 ---------- */
     prog(0.84, '타격을 나누는 중 · Hits');
@@ -500,11 +471,6 @@
     const kick = toEv(pickPeaks(fLow, fpsO, dynRaw, { win: 0.35, k: 1.6, minGap: 0.12, floorQ: 0.5 }), 0.35);
     const snare = toEv(pickPeaks(fSn, fpsO, dynRaw, { win: 0.35, k: 1.7, minGap: 0.18, floorQ: 0.55 }), 0.4);
     const hat = toEv(pickPeaks(fHi, fpsO, dynRaw, { win: 0.25, k: 1.5, minGap: 0.07, floorQ: 0.5 }));
-
-    /* ---------- 6. 구성(구간) ---------- */
-    prog(0.9, '곡의 구성을 읽는 중 · Sections');
-    await yieldUI();
-    const sections = findSections({ beats, downbeat, duration, chroma, n2, fpsP, offP, dynRaw, fpsO, offO, cent, conf });
 
     /* 전체 파형 요약 (타임라인용) */
     const OV = 1200, overview = new Float32Array(OV);
@@ -524,17 +490,278 @@
     const bass = envelope(norm(eLo, 0.97), fpsO, 0.015, 0.18);
     const treble = envelope(norm(eHi, 0.97), fpsO, 0.01, 0.12);
     const bright = timbre(cent, dynRaw, fpsO);
-    const { build, drops } = buildCurve(sections, duration, fpsO, offO, n1);
 
-    prog(1, '완료 · Done');
-    return {
+    /* ---------- 6. 박·마디·구성 ---------- */
+    prog(0.92, '박과 마디, 구성을 읽는 중 · Beats, bars & sections');
+    await yieldUI();
+    const A = {
       duration, fpsO, offO, fpsP, offP,
-      dyn, dynRaw, energy, flux: env, cent, bass, treble, bright, build, drops,
+      dyn, dynRaw, energy, flux: env, cent, bass, treble, bright,
       pitch, conf, chroma, notes, phrases, key,
-      bpm, beats, downbeat, kick, snare, hat, sections, overview,
+      kick, snare, hat, overview,
       pitchRange: [pLo2, pHi2],
+      core: { fLow, fSn, lowC }, // 박을 손으로 고칠 때 다시 쓰는 중간 결과
     };
+    if (!voiceOnly) Object.assign(A, rhythm(A));
+    prog(1, '완료 · Done');
+    return A;
   };
+
+  /* 박을 손으로 고치기: 무거운 분석은 그대로 두고 박·마디·구간만 다시 정한다.
+   *  fix = { bpm, taps: [초, …] (사용자가 누른 마디 첫 박), meter: 3|4 } — 있는 것만. bpm이 있으면 누른 자리는 첫 박의 위치로만 쓴다 */
+  MV.retime = function (A, fix) { return Object.assign({}, A, rhythm(A, fix)); };
+
+  /* 보컬만 있는 파일에서 읽은 멜로디(V)를 원곡 분석(A)에 얹는다 — 박·화성·강약은 원곡 그대로 */
+  MV.withVoice = function (A, V, fix) {
+    const n = A.pitch.length, pitch = new Float32Array(n).fill(NaN), conf = new Float32Array(n);
+    pitch.set(V.pitch.subarray(0, n));
+    conf.set(V.conf.subarray(0, n));
+    const inSong = (x) => x.t1 <= A.duration;
+    const B = Object.assign({}, A, { pitch, conf, notes: V.notes.filter(inSong), phrases: V.phrases.filter(inSong), pitchRange: V.pitchRange });
+    return Object.assign(B, rhythm(B, fix));
+  };
+
+  /* ---------- 박·마디·구간 ----------
+   * ① 빠르기: 한 박뿐 아니라 반 박·2박·마디·2마디 주기가 함께 살아 있는 후보를 고른다.
+   *    (점 리듬 때문에 생기는 2:3·3:4 가짜 주기는 '반 박' 자리에 타격이 없다)
+   * ② 박 위치: Ellis 동적계획법. 조용해서 버리는 박도 '몇 번째 박인지'는 계속 센다 → 쉬고 나와도 마디가 밀리지 않는다
+   * ③ 마디 첫 박: 저음 타격·화음 바뀜·스네어(2·4박)를 근거로 박마다 위상을 추적(Viterbi).
+   *    두 박짜리 마디가 끼어드는 곡도 따라가되, 여러 마디에 걸친 근거가 있을 때만 바꾼다 */
+  const BAR_W = { lo: 0.6, ch: 1, lch: 0.8, rise: 0.5, sn: 0.45, jump: 9, back: 1, low: 0.8, per: 2.4 };
+  const toConf = (support) => clamp01((support - 0.3) / 0.9), NO_BEAT = 0.15;
+  function rhythm(A, fix) {
+    const { flux: env, fpsO, offO, fpsP, offP, duration, dynRaw, chroma, cent, conf } = A, { fLow, fSn, lowC } = A.core;
+    const n1 = env.length, n2 = chroma.length / 12;
+    const setBpm = (fix && fix.bpm) || 0;
+    const taps = ((fix && fix.taps) || []).slice().sort((a, b) => a - b);
+    const tapGap = taps.length >= 3 ? median(taps.slice(1).map((t, k) => t - taps[k])) : 0;
+    const perBeat = tapGap > 0 && tapGap < 0.95; // 마디가 아니라 박마다 누른 경우
+
+    /* ① 빠르기 */
+    const MAXL = Math.min(n1 - 2, Math.ceil((8.3 * 60 * fpsO) / 50));
+    const autocorr = (x, maxL) => {
+      const out = new Float32Array(maxL + 2), z = new Float32Array(n1);
+      let mean = 0, v0 = 0;
+      for (let i = 0; i < n1; i++) mean += x[i];
+      mean /= n1;
+      for (let i = 0; i < n1; i++) { z[i] = x[i] - mean; v0 += z[i] * z[i]; }
+      for (let L = Math.round((fpsO * 60) / 420); L <= maxL; L++) {
+        let s = 0;
+        for (let i = 0; i + L < n1; i++) s += z[i] * z[i + L];
+        out[L] = v0 ? s / v0 : 0;
+      }
+      return out;
+    };
+    const ac = autocorr(env, MAXL), acS = autocorr(onsetOf(fSn, fpsO), Math.min(MAXL, Math.ceil((2.1 * 60 * fpsO) / 50)));
+    // 주기 L 근처(±2%)에서 가장 센 값
+    const peakAt = (L, arr) => {
+      const a = arr || ac;
+      let m = -1;
+      for (let i = Math.max(1, Math.floor(L * 0.98)); i <= Math.min(a.length - 2, Math.ceil(L * 1.02)); i++) if (a[i] > m) m = a[i];
+      return m;
+    };
+    const support = (b) => {
+      const L = (60 * fpsO) / b;
+      const bar = Math.max(0.7 * peakAt(4 * L) + 0.5 * peakAt(8 * L), 0.7 * peakAt(3 * L) + 0.5 * peakAt(6 * L));
+      // 스네어는 보통 한 박 걸러(2·4박) 나온다 — 매 박마다 나오면 절반 빠르기로 읽은 것
+      const back = Math.max(0, peakAt(2 * L, acS) - Math.max(0, peakAt(L, acS)));
+      return peakAt(L) + 0.5 * peakAt(2 * L) + bar + 0.8 * peakAt(L / 2) + BAR_W.back * back;
+    };
+    const prior = (b) => Math.exp(-0.5 * Math.pow(Math.log2(b / 110) / 0.7, 2));
+    const scan = [];
+    for (let b = 60; b <= 190; b *= 1.005) scan.push({ b, s: support(b) * prior(b) });
+    scan.sort((a, b) => b.s - a.s);
+    let cands = [];
+    for (const c of scan) if (cands.length < 5 && c.s > 0.6 * scan[0].s && cands.every((d) => Math.abs(Math.log2(d.b / c.b)) > 0.06)) cands.push(c);
+    let meterFix = (fix && fix.meter) || 0, freeGrid = null;
+    if (setBpm) cands = [{ b: setBpm, s: 1 }];
+    else if (tapGap) {
+      let bpm;
+      if (perBeat) bpm = 60 / tapGap;
+      else {
+        const b4 = 240 / tapGap, b3 = 180 / tapGap;
+        if (!meterFix) meterFix = support(b3) * prior(b3) > 1.25 * support(b4) * prior(b4) ? 3 : 4;
+        bpm = meterFix === 3 ? b3 : b4;
+      }
+      // 손으로 누른 오차(±3%)는 소리의 주기에 맞춘다
+      let best = bpm, s0 = -1e9;
+      for (let b = bpm * 0.97; b <= bpm * 1.03; b *= 1.002) { const s = support(b) - 4 * Math.abs(Math.log2(b / bpm)); if (s > s0) { s0 = s; best = b; } }
+      cands = [{ b: best, s: 1 }];
+      // 소리에 박이 없으면(파도·종·자유로운 노래) 잡음에 끌려가지 않게 누른 간격 그대로 격자를 깐다
+      if (toConf(support(best)) < NO_BEAT) freeGrid = tapLine(taps, tapGap, perBeat ? 1 : meterFix || 4);
+    }
+    const top = cands[0] ? cands[0].s : 1;
+
+    // 1 → 2 → 4 → 8박 주기로 좁혀 가며 정밀하게
+    const refine = (b) => {
+      let P = (60 * fpsO) / b;
+      for (const [m, r] of [[1, 0.025], [2, 0.02], [4, 0.012], [8, 0.008]]) {
+        const c = m * P;
+        let bi = Math.round(c);
+        for (let i = Math.floor(c * (1 - r)); i <= Math.min(MAXL - 1, Math.ceil(c * (1 + r))); i++) if (ac[i] > ac[bi]) bi = i;
+        if (bi >= MAXL || ac[bi] < 0.08 || ac[bi] < ac[bi - 1] || ac[bi] < ac[bi + 1]) continue;
+        const den = ac[bi - 1] - 2 * ac[bi] + ac[bi + 1];
+        P = (bi + (den < 0 ? clampTo((0.5 * (ac[bi - 1] - ac[bi + 1])) / den, 0.5) : 0)) / m;
+      }
+      return (60 * fpsO) / P;
+    };
+
+    /* ② 박 위치 (Ellis 동적계획법) */
+    const layBeats = (bpm, drive) => {
+      const P = (60 * fpsO) / bpm;
+      const C = new Float32Array(n1), back = new Int32Array(n1).fill(-1), tight = 100;
+      const lo2 = Math.round(2 * P), hi2 = Math.max(1, Math.round(P / 2));
+      const pen = new Float32Array(lo2 + 1);
+      for (let d = hi2; d <= lo2; d++) { const lr = Math.log(d / P); pen[d] = tight * lr * lr; }
+      for (let t = 0; t < n1; t++) {
+        let bv = -1e9, bi = -1;
+        for (let tau = Math.max(0, t - lo2); tau <= t - hi2; tau++) {
+          const v = C[tau] - pen[t - tau];
+          if (v > bv) { bv = v; bi = tau; }
+        }
+        C[t] = drive[t] + (bi >= 0 ? Math.max(0, bv) : 0);
+        back[t] = bv > 0 ? bi : -1;
+      }
+      let te = n1 - 1, tv = -1e9;
+      for (let t = Math.max(0, n1 - Math.round(P)); t < n1; t++) if (C[t] > tv) { tv = C[t]; te = t; }
+      const all = [];
+      for (let t = te; t >= 0; t = back[t]) { all.push(t); if (back[t] < 0) break; }
+      return all.reverse();
+    };
+
+    /* ③ 마디 첫 박 */
+    const iP = (t) => Math.max(0, Math.min(n2 - 1, Math.round((t - offP) * fpsP)));
+    const around = (arr, i) => { let m = 0; for (let d = -3; d <= 3; d++) if (arr[i + d] > m) m = arr[i + d]; return m; };
+    const change = (c, t, w) => 1 - cosSim(meanChroma(c, iP(t - w), iP(t - 0.03)), meanChroma(c, iP(t + 0.03), iP(t + w)));
+    const layBars = (bpm, all) => {
+      const N = all.length, T = all.map((i) => i / fpsO + offO), spb = 60 / bpm;
+      const ft = { lo: [], sn: [], ch: [], lch: [], rise: [] };
+      for (let k = 0; k < N; k++) {
+        const t = T[k];
+        ft.lo.push(around(fLow, all[k]));
+        ft.sn.push(around(fSn, all[k]));
+        ft.ch.push(0.5 * (change(chroma, t, spb) + change(chroma, t, 2 * spb)));
+        ft.lch.push(0.5 * (change(lowC, t, spb) + change(lowC, t, 2 * spb)));
+        let a = 0, b = 0;
+        const w = Math.round(2 * spb * fpsO);
+        for (let d = 1; d <= w; d += 3) { a += dynRaw[Math.max(0, all[k] - d)]; b += dynRaw[Math.min(n1 - 1, all[k] + d)]; }
+        ft.rise.push(Math.max(0, ((b - a) * 3) / w));
+      }
+      const D = new Float32Array(N), Sn = new Float32Array(N);
+      for (const key in ft) {
+        const ref = percentile(ft[key], 0.9) || 1;
+        let mean = 0;
+        const v = ft[key].map((x) => Math.min(1.5, x / ref));
+        for (const x of v) mean += x;
+        mean /= N || 1;
+        for (let k = 0; k < N; k++) (key === 'sn' ? Sn : D)[k] += BAR_W[key] * (v[k] - mean);
+      }
+      const track = (m) => {
+        const obs = (k, pos) => (pos === 0 ? D[k] : pos === 2 && m === 4 ? -0.1 * D[k] : -0.4 * D[k]) + (m === 4 ? (pos & 1 ? Sn[k] : -Sn[k]) : 0);
+        const J = BAR_W.jump;
+        let S = new Float64Array(m);
+        const bk = new Int8Array(N * m);
+        for (let k = 0; k < N; k++) {
+          let bi = 0;
+          for (let c = 1; c < m; c++) if (S[c] > S[bi]) bi = c;
+          const nx = new Float64Array(m);
+          for (let c = 0; c < m; c++) {
+            const sw = S[bi] - J > S[c];
+            bk[k * m + c] = sw ? bi : c;
+            nx[c] = (sw ? S[bi] - J : S[c]) + obs(k, (((k - c) % m) + m) % m);
+          }
+          S = nx;
+        }
+        let c = 0;
+        for (let i = 1; i < m; i++) if (S[i] > S[c]) c = i;
+        const total = S[c], pos = new Int8Array(N);
+        for (let k = N - 1; k >= 0; k--) { pos[k] = (((k - c) % m) + m) % m; c = bk[k * m + c]; }
+        // 고른 위상이 다른 위상보다 얼마나 뚜렷한가
+        let own = 0, alt = -1e9, norm = 0;
+        for (let k = 0; k < N; k++) { own += obs(k, pos[k]); norm += Math.abs(D[k]) + Math.abs(Sn[k]); }
+        for (let sft = 1; sft < m; sft++) { let s = 0; for (let k = 0; k < N; k++) s += obs(k, (pos[k] + sft) % m); alt = Math.max(alt, s); }
+        return { m, pos, per: N ? total / N : 0, margin: norm ? (own - alt) / norm : 0 };
+      };
+      const t4 = track(4), t3 = track(3);
+      const bar = meterFix === 3 || (!meterFix && t3.per > 1.25 * t4.per && t3.margin > 0.1) ? t3 : t4;
+      return { bpm, all, T, N, bar, t3, t4 };
+    };
+
+    /* 후보마다 박을 놓아 보고 마디 구조가 가장 또렷한 것을 고른다.
+     * 박은 두 가지로 놓아 본다: 전체 타격 기준 / 저음(킥·베이스)을 더한 기준 — 엇박 하이햇이나 엇박 베이스에 붙지 않게 */
+    const low = onsetOf(fLow, fpsO), drive2 = new Float32Array(n1);
+    for (let i = 0; i < n1; i++) drive2[i] = 0.7 * env[i] + BAR_W.low * low[i];
+    const tryAt = (b, s) => [env, drive2].map((d) => { const bpm = refine(b), r = layBars(bpm, layBeats(bpm, d)); r.score = s / top + BAR_W.per * r.bar.per; return r; });
+    const onGrid = ({ t0, beat }) => {
+      const all = [], k0 = Math.ceil((offO - t0) / beat);
+      for (let t = t0 + k0 * beat; t < duration && (t - offO) * fpsO < n1 - 1; t += beat) all.push(Math.round((t - offO) * fpsO));
+      const r = layBars(60 / beat, all), m = r.bar.m;
+      for (let k = 0; k < r.N; k++) r.bar.pos[k] = (((k + k0) % m) + m) % m;
+      return r;
+    };
+    const runs = freeGrid ? [onGrid(freeGrid)] : cands.flatMap((c) => tryAt(c.b, c.s)).sort((a, b) => b.score - a.score);
+    const { bpm, all, T, N, bar } = runs[0];
+    if (taps.length && N && !freeGrid) alignToTaps(bar, T, perBeat || setBpm ? [taps[0]] : taps, tapGap);
+    /* 확신도 0~1 — 정답을 아는 곡·발매곡·박이 없는 소리(종·파도·무반주)로 재서 정한 눈금.
+     * 박이 없는 소리는 0, 발매곡은 0.5 이상. 사람이 고친 값은 그대로 믿는다 */
+    const byHand = !!(taps.length || setBpm || (fix && fix.meter));
+    const beatConf = byHand ? 1 : toConf(support(bpm));
+    const barConf = byHand ? 1 : beatConf && clamp01((bar.margin - 0.08) / 0.22);
+
+    /* 소리가 거의 없는 곳의 박은 보이지 않게 (세기는 ②에서 이미 이어서 했다) */
+    const eS = movingAvg(dynRaw, Math.round(0.5 * fpsO));
+    const beats = [], downbeat = [];
+    for (let k = 0; k < N; k++) if (eS[all[k]] > 0.12) { beats.push(T[k]); downbeat.push(bar.pos[k] === 0); }
+    const hasBeat = beatConf >= NO_BEAT;
+
+    const sections = findSections({ beats, downbeat, duration, chroma, n2, fpsP, offP, dynRaw, fpsO, offO, cent, conf });
+    const { build, drops } = buildCurve(sections, duration, fpsO, offO, n1);
+    // 박이 없는 소리(종·파도·자유로운 노래)에 거짓 박으로 빛을 깜빡이지 않는다 — 구간을 나누는 눈금으로만 썼다
+    if (!hasBeat) beats.length = downbeat.length = 0;
+    return { bpm, beats, downbeat, meter: bar.m, hasBeat, beatConf, barConf, byHand, sections, build, drops };
+  }
+  // 누른 자리들을 지나는 일정한 간격(최소제곱 직선). per = 누른 간격 하나에 든 박 수
+  function tapLine(taps, gap, per) {
+    const k = taps.map((t) => Math.round((t - taps[0]) / gap)), n = taps.length;
+    const mk = k.reduce((s, v) => s + v, 0) / n, mt = taps.reduce((s, v) => s + v, 0) / n;
+    let a = 0, b = 0;
+    for (let i = 0; i < n; i++) { a += (k[i] - mk) * (taps[i] - mt); b += (k[i] - mk) ** 2; }
+    const step = b ? a / b : gap;
+    return { t0: mt - mk * step, beat: step / per };
+  }
+  /* 사람이 누른 자리가 항상 이긴다: 누른 박이 마디 첫 박이 되도록 전체를 민다(찾아 둔 2박짜리 마디는 그대로 둔다).
+   * 곡의 다른 곳에서 또 누르면 거기서부터 새로 맞춘다 */
+  function alignToTaps(bar, T, taps, gap) {
+    const near = (t) => { let bi = 0; for (let k = 1; k < T.length; k++) if (Math.abs(T[k] - t) < Math.abs(T[bi] - t)) bi = k; return bi; };
+    const groups = [];
+    for (const t of taps) {
+      const g = groups[groups.length - 1];
+      if (g && t - g.last < 2.5 * gap) { g.ks.push(near(t)); g.last = t; } else groups.push({ ks: [near(t)], last: t });
+    }
+    const was = Int8Array.from(bar.pos);
+    groups.forEach((g, i) => {
+      const votes = new Array(bar.m).fill(0);
+      for (const k of g.ks) votes[was[k]]++;
+      const off = votes.indexOf(Math.max(...votes));
+      const to = i + 1 < groups.length ? groups[i + 1].ks[0] : T.length;
+      // 누른 간격이 마디와 딱 맞으면 누른 동안은 그대로, 그 앞뒤는 이어서 (누르는 도중에 자동 판단이 흔들린 곳도 바로잡힌다)
+      const a = g.ks[0], b = g.ks[g.ks.length - 1], exact = g.ks.every((k) => (k - a) % bar.m === 0);
+      for (let k = i ? a : 0; k < to; k++) {
+        const o = !exact ? off : k < a ? was[a] : k > b ? was[b] : -1;
+        bar.pos[k] = o < 0 ? (k - a) % bar.m : (was[k] - o + bar.m) % bar.m;
+      }
+    });
+  }
+  // 타격 세기: 주변 평균보다 솟은 만큼, 표준편차로 나눠 곡마다 같은 눈금으로
+  function onsetOf(x, fps) {
+    const n = x.length, m = movingAvg(x, Math.round(0.2 * fps)), out = new Float32Array(n);
+    let s2 = 0;
+    for (let i = 0; i < n; i++) { out[i] = Math.max(0, x[i] - m[i]); s2 += out[i] * out[i]; }
+    const sd = Math.sqrt(s2 / n) || 1;
+    for (let i = 0; i < n; i++) out[i] /= sd;
+    return movingAvg(out, 1);
+  }
+  const clampTo = (v, m) => (v < -m ? -m : v > m ? m : v);
 
   // 곡 전체 기준으로 0~1 (상위 q 백분위 = 1)
   function norm(arr, q) {
