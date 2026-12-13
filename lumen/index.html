@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=8" />
+  <link rel="stylesheet" href="lumen.css?v=9" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -81,6 +81,7 @@
           <button type="button" data-preset="fluid"><b>빛의 유체</b><span class="en">Fluid</span><small data-fluid-note>물감처럼 섞이는 소리</small></button>
           <button type="button" data-preset="terrain"><b>소리 지형</b><span class="en">Sound Terrain</span><small data-terrain-note>곡 전체가 펼친 산맥을 날다</small></button>
           <button type="button" data-preset="archive"><b>나이테</b><span class="en">Sound Ring Archive</span><small>곡 전체가 자라는 지문</small></button>
+          <button type="button" data-preset="score"><b>악보</b><span class="en">Score</span><small>음높이 · 길이 · 박</small></button>
         </div>
       </div>
       <label class="fmt">화면 비율 <span class="en">Format</span>
@@ -97,6 +98,16 @@
       <label><input type="checkbox" data-layer="fluid" /> 빛의 유체 <span class="en">Fluid</span></label>
       <label><input type="checkbox" data-layer="terrain" /> 소리 지형 <span class="en">Terrain</span></label>
       <label><input type="checkbox" data-layer="melody" checked /> 멜로디 <span class="en">Melody</span></label>
+      <label><input type="checkbox" data-layer="score" /> 악보 <span class="en">Score</span></label>
+      <div class="dens" id="densRow" hidden>
+        <span>밀도 <span class="en">Density</span></span>
+        <div class="seg" role="group" aria-label="밀도 · Density">
+          <button type="button" data-dens="lines">선만<span class="en">Lines</span></button>
+          <button type="button" data-dens="phrases">구절<span class="en">Phrases</span></button>
+          <button type="button" data-dens="bars">마디<span class="en">Bars</span></button>
+        </div>
+        <small id="densNote" hidden></small>
+      </div>
       <label><input type="checkbox" data-layer="harmony" checked /> 화성 별자리 <span class="en">Harmony</span></label>
       <label><input type="checkbox" data-layer="rhythm" checked /> 박·타격 <span class="en">Rhythm</span></label>
       <label><input type="checkbox" data-layer="lyrics" checked /> 가사 <span class="en">Lyrics</span></label>
@@ -112,6 +123,8 @@
       <button type="button" id="gestClear" disabled>손짓 지우기 · Clear (0)</button>
     </div>
   </div>
+
+  <button type="button" id="scoreLegend" hidden title="눌러서 닫기 · Tap to close"></button>
 
   <dialog id="lyricsDlg">
     <form method="dialog">
@@ -220,7 +233,8 @@
   <script src="nebula.js?v=3"></script>
   <script src="fluid.js?v=2"></script>
   <script src="terrain.js?v=2"></script>
-  <script src="render.js?v=13"></script>
-  <script src="app.js?v=11"></script>
+  <script src="score.js?v=1"></script>
+  <script src="render.js?v=14"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

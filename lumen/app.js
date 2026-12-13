@@ -336,6 +336,7 @@
     // 글만 넣은 가사는 노래 구절에 맞춘 것이라, 멜로디가 바뀌면 다시 놓는다
     if (st.lines.length) applyLyrics(st.timed ? st.lines : MV.autoAlign(st.lines.map((l) => l.text), A), st.timed);
     updSongInfo();
+    updScoreUI();
     drawTimeline();
     updListen();
   }
@@ -470,6 +471,7 @@
     const A = st.A;
     updSongInfo();
     $('#tDur').textContent = fmt(A.duration);
+    updScoreUI();
     drawTimeline();
     poke();
   }
@@ -495,7 +497,7 @@
     const act = b.dataset.act;
     if (act === 'lyrics') { if (!$('#lyricsText').value && st.lines.length) $('#lyricsText').value = MV.toLRC(st.lines); dlg.showModal(); }
     if (act === 'image') $('#slotImage input').click();
-    if (act === 'layers') { const p = $('#layersPop'); p.hidden = !p.hidden; b.classList.toggle('on', !p.hidden); }
+    if (act === 'layers') { const p = $('#layersPop'); p.hidden = !p.hidden; b.classList.toggle('on', !p.hidden); if (p.hidden && legend.wait) showLegend(); }
     if (act === 'record') (CAN_EXPORT ? startExport() : startRecord());
     if (act === 'poster') openPoster();
     if (act === 'gesture') setGestRec(!gRec);
@@ -511,7 +513,13 @@
     fluid: { cosmos: false, ring: false, nebula: false, fluid: true, terrain: false, melody: true, harmony: false, rhythm: false, lyrics: true, particles: false },
     terrain: { cosmos: false, ring: false, nebula: false, fluid: false, terrain: true, melody: false, harmony: false, rhythm: false, lyrics: true, particles: true },
     archive: { cosmos: false, ring: true, nebula: false, fluid: false, terrain: false, melody: false, harmony: false, rhythm: false, lyrics: true, particles: false },
+    score: { cosmos: false, ring: false, nebula: false, fluid: false, terrain: false, melody: false, harmony: false, rhythm: false, lyrics: true, particles: false, score: true },
   };
+  /* 악보: 다른 장면 위에도 얹을 수 있어 나머지 장면의 구성에는 넣지 않는다(장면을 바꿔도 손으로 켠 악보는 남는다).
+   *  scoreOpt.manual = 악보를 체크로 직접 켰는지, pick = 직접 고른 밀도(없으면 넓은 화면 구절·좁은 화면 선만) */
+  const scoreOpt = { manual: false, pick: null };
+  const DENS = ['lines', 'phrases', 'bars'];
+  const defaultDens = () => scoreOpt.pick || (matchMedia('(max-width: 720px)').matches ? 'lines' : 'phrases');
   function matchPreset() {
     for (const [name, p] of Object.entries(PRESETS)) if (Object.keys(p).every((k) => vis.layers[k] === p[k])) return name;
     return 'custom';
@@ -522,16 +530,65 @@
     if (cur !== 'custom') vis.preset = cur; // 직접 고르면 마지막 장면의 표현 조정은 그대로
     for (const b of document.querySelectorAll('#presetRow [data-preset]')) b.classList.toggle('on', b.dataset.preset === cur);
     $('#presetCustom').hidden = cur !== 'custom';
-    try { localStorage.setItem(SCENE_KEY, JSON.stringify({ preset: cur, layers: vis.layers })); } catch (e) { /* 저장 공간 부족 */ }
+    updScoreUI();
+    try { localStorage.setItem(SCENE_KEY, JSON.stringify({ preset: cur, look: vis.preset, layers: vis.layers, scoreDensity: vis.scoreDensity, scoreManual: scoreOpt.manual, scorePick: scoreOpt.pick })); } catch (e) { /* 저장 공간 부족 */ }
   }
   function applyPreset(name) {
     if (!PRESETS[name]) return;
+    const was = vis.layers.score;
     Object.assign(vis.layers, PRESETS[name]);
+    if (name === 'score') { // 악보 장면: 구절로 열고, 음 높이 색(공감각)을 켠다
+      vis.layers.syn = true;
+      vis.scoreDensity = 'phrases';
+    } else {
+      vis.layers.score = scoreOpt.manual;
+      if (vis.preset === 'score') vis.scoreDensity = defaultDens();
+    }
     syncLayerUI();
+    if (vis.layers.score && !was) showLegend();
   }
+  // 이 곡에서 악보로 보여 줄 수 없는 것이 있으면 알려 준다
+  const scoreNote = () => (!st.A ? '' : vis.score.mostly ? '음높이가 거의 없어요 · Mostly rhythm'
+    : vis.scoreDensity === 'bars' && !st.A.hasBeat ? '박을 찾지 못해 마디 선은 없어요 · No beat, no bar lines' : '');
+  function updScoreUI() {
+    $('#densRow').hidden = !vis.layers.score;
+    for (const b of document.querySelectorAll('#densRow [data-dens]')) {
+      const on = b.dataset.dens === vis.scoreDensity;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+    }
+    const n = $('#densNote');
+    n.textContent = scoreNote();
+    n.hidden = !n.textContent;
+    if (!vis.layers.score) hideLegend();
+  }
+  /* 악보를 처음 켤 때 읽는 법을 4초 동안 (그림 왼쪽, 영상에는 들어가지 않음). 표현 메뉴가 그림을 덮는 좁은 화면에선 메뉴를 닫을 때 */
+  const legend = { el: $('#scoreLegend'), done: false, wait: false, timer: 0 };
+  function hideLegend() { legend.el.hidden = true; legend.wait = false; clearTimeout(legend.timer); }
+  function showLegend() {
+    if (legend.done || !st.A) return;
+    if (!$('#layersPop').hidden && matchMedia('(max-width: 720px)').matches) { legend.wait = true; return; }
+    legend.done = true; legend.wait = false;
+    legend.el.innerHTML = vis.score.mostly ? '음높이가 거의 없어요<span class="en">Mostly rhythm</span>'
+      : '높이 = 음높이 · 길이 = 숨 · 밝기 = 세기<span class="en">Height = pitch · Length = breath · Brightness = strength</span>';
+    // 그림의 왼쪽 가장자리, 악보 바로 위
+    const r = $('#stage').getBoundingClientRect(), sc = Math.min(r.width / vis.W, r.height / vis.H);
+    const x = r.left + (r.width - vis.W * sc) / 2, y = r.top + (r.height - vis.H * sc) / 2;
+    legend.el.style.left = Math.max(12, x + 14) + 'px';
+    legend.el.style.maxWidth = Math.max(180, Math.min(innerWidth - 24, vis.W * sc - 28)) + 'px';
+    legend.el.style.top = y + vis.score.geo(vis).top * sc + 'px';
+    legend.el.hidden = false;
+    clearTimeout(legend.timer);
+    legend.timer = setTimeout(hideLegend, 4000);
+  }
+  legend.el.addEventListener('click', hideLegend);
   try {
     const saved = JSON.parse(localStorage.getItem(SCENE_KEY));
     if (saved && saved.layers) for (const k in vis.layers) if (typeof saved.layers[k] === 'boolean') vis.layers[k] = saved.layers[k];
+    if (saved && saved.look === 'score') vis.preset = 'score'; // 악보 장면에서 다른 층을 더 켠 채였으면 큰 악보 그대로
+    scoreOpt.manual = !!(saved && saved.scoreManual);
+    if (saved && DENS.includes(saved.scorePick)) scoreOpt.pick = saved.scorePick;
+    vis.scoreDensity = vis.preset === 'score' && DENS.includes(saved.scoreDensity) ? saved.scoreDensity : defaultDens();
   } catch (e) { /* 처음 */ }
   if (!MV.Fluid.supported()) { // WebGL2를 못 쓰는 기기: 유체 자리에 성운
     for (const el of document.querySelectorAll('[data-fluid-note]')) el.textContent = '이 기기는 성운으로 대신 · Nebula fallback';
@@ -543,7 +600,17 @@
   $('#presetRow').addEventListener('click', (e) => { const b = e.target.closest('[data-preset]'); if (b) applyPreset(b.dataset.preset); });
   $('#layersPop').addEventListener('change', (e) => {
     const k = e.target.dataset.layer;
-    if (k) { vis.layers[k] = e.target.checked; syncLayerUI(); }
+    if (!k) return;
+    vis.layers[k] = e.target.checked;
+    if (k === 'score') scoreOpt.manual = e.target.checked;
+    syncLayerUI();
+    if (k === 'score' && e.target.checked) showLegend();
+  });
+  $('#densRow').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dens]');
+    if (!b) return;
+    vis.scoreDensity = scoreOpt.pick = b.dataset.dens;
+    syncLayerUI();
   });
 
   // 타임라인: 구간 색 띠 + 강약 곡선 + 가사 줄 표시
@@ -561,7 +628,7 @@
       tg.fillRect(X(s.t0) + 1, 6, X(s.t1) - X(s.t0) - 2, h - 12);
       tg.fillStyle = rgb(P.highlight, 0.7);
       tg.font = 'italic 11px "Cormorant Garamond", Georgia, serif';
-      tg.fillText(s.label, X(s.t0) + 4, 17);
+      if (X(s.t1) - X(s.t0) > 13) tg.fillText(s.label, X(s.t0) + 4, 17); // 좁은 화면에서 글자가 겹치지 않게
     }
     tg.beginPath();
     const N = A.overview.length;

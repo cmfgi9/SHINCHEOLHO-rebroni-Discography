@@ -73,11 +73,14 @@
       this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
-      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true };
+      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true, score: false };
       this.cosmos = new MV.PrimeCosmos();
       this.ring = new MV.SoundRing();
+      this.score = new MV.Score();        // 악보 — 켜면 멜로디 리본 자리를 대신한다
+      this.scoreDensity = 'phrases';      // 악보 밀도: lines(선만) · phrases(구절) · bars(마디)
       this.P = MV.defaultPalette();
       this.sprites = new Map();
+      this._syn = new Map();              // 공감각 색 캐시 — 배경이 없으면 setPalette가 불리지 않으므로 여기서도 만든다
       this.A = null;
       this.lyrics = [];
       this.bgs = [];        // 배경 목록 [{ el, kind:'image'|'video', w, h, blur, small, P }]
@@ -157,12 +160,12 @@
     setFixedSize(s) { this.fixed = s; this.resize(); }
     get maxParts() { return this.lite ? 700 : 1500; }
     // 화면 구성(켜고 끈 층 등) — 내보내기용 시각화에 그대로 옮기고, 이후 프리셋의 바탕
-    getScene() { return { layers: { ...this.layers }, preset: this.preset }; }
-    setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; }
+    getScene() { return { layers: { ...this.layers }, preset: this.preset, scoreDensity: this.scoreDensity }; }
+    setScene(sc) { if (sc && sc.layers) Object.assign(this.layers, sc.layers); if (sc && sc.preset) this.preset = sc.preset; if (sc && sc.scoreDensity) this.scoreDensity = sc.scoreDensity; }
     setAspect(a) { this.aspect = a || 0; this.resize(); }
     dispose() { if (this.fluid) this.fluid.dispose(); if (this.terrain) this.terrain.dispose(); this.fluid = this.terrain = null; }
 
-    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this._planBgs(); }
+    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this.score.setAnalysis(A); this._planBgs(); }
     setPalette(P) { this.P = P; this.sprites.clear(); this._syn = new Map(); }
     /* ---- 공감각: 높은 음은 색상 +30°, 낮은 음은 −30° (5° 단위로 나눠 캐시 — 스프라이트 수가 늘지 않게) ---- */
     pitchHue(m) {
@@ -502,6 +505,10 @@
         playX: W * 0.4, pps: W / 9.5, u: clamp(Math.min(W, H) / 800, 0.6, 1.6),
         Y: (m) => H * 0.64 - ((m - lo) / (hi - lo)) * H * 0.46,
       };
+      // 악보: 음의 자리(지금 위치·높이·빠르기)를 악보에 맞춘다 — 별자리로 가는 실·음표의 빛 가루도 따라온다
+      const scoreOn = !!A && this.layers.score;
+      const sg = scoreOn ? this.score.geo(this) : null;
+      if (sg) { geo.playX = sg.playX; geo.pps = sg.pps; geo.Y = sg.Y; }
       // 손짓: 기록된 것(곡 시각) + 지금 누르는 것
       const tu = (this.gestures.length ? MV.gestureAt(this.gestures, t) : []).concat(this.liveTouches || []);
       this.touchesPx = tu.map((g) => ({ x: g.u * W, y: g.v * H, kind: g.kind, s: g.s, age: g.age || 0 }));
@@ -542,7 +549,7 @@
       }
 
       // 밝은 배경: 빛 아래에 옅은 그늘을 깔아야 빛이 보인다
-      if (A && this.layers.melody) this._shadeMelody(t, geo);
+      if (A && this.layers.melody && !scoreOn) this._shadeMelody(t, geo);
 
       // 2. 빛 (더하기 합성) — 밝은 곳 피하기가 켜져 있으면 빛만 따로 그려 밝기 지도로 덜어 낸 뒤 얹는다
       const useMask = this.layers.mask && this.bgCur >= 0;
@@ -582,10 +589,10 @@
         const rg = this.preset === 'archive' && H > W * 1.2 ? { ...geo, cy: H * 0.58, ringScale: 0.9 } : geo;
         this.ring.draw(this, t, rg, dyn);
       }
-      if (this.rayI > 0.01) this._drawRays(geo, dyn);
+      if (this.rayI > 0.01 && !(sg && sg.big)) this._drawRays(geo, dyn); // 악보 장면은 악보와 가사만
       if (A && this.layers.harmony) this._drawHarmony(geo, s, dt, dyn);
       if (A && this.layers.rhythm) this._drawRings(t, geo, dyn);
-      if (A && this.layers.melody) this._drawMelody(t, geo, s, dt, dyn);
+      if (A && this.layers.melody && !scoreOn) this._drawMelody(t, geo, s, dt, dyn);
       if (A && this.layers.rhythm) { this._drawHorizon(t, dyn); this._drawTwinkles(t); }
       this._ambient(dt, dyn, A);
       this._updateParts(dt);
@@ -601,6 +608,10 @@
         main.drawImage(this.lightCv, 0, 0);
         main.restore();
       }
+
+      // 악보: 읽는 그림이라 밝은 곳 피하기로 덜어 내지 않고, 옅은 그늘 위에 빛 다음으로 그린다
+      ctx.globalCompositeOperation = 'source-over';
+      if (scoreOn) this.score.draw(this, t, sg, s, dt, dyn);
 
       // 3. 글자 (보통 합성)
       ctx.globalCompositeOperation = 'source-over';
