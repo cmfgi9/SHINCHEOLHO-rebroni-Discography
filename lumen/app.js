@@ -63,11 +63,12 @@
   // 영상 만들기: WebCodecs가 있으면 오프라인 렌더링, 없으면 예전 실시간 녹화
   const CAN_EXPORT = typeof window.VideoEncoder === 'function' && typeof window.AudioEncoder === 'function';
   const vis = new MV.Visualizer($('#stage'), { lite: LITE });
-  const st = { A: null, base: null, fix: null, voice: null, name: '', key: '', lines: [], timed: false, pending: null, recorder: null, tap: null };
+  // fresh = 새 곡을 고르는 중(넣은 가사는 다음 곡 것), released = 지금 곡이 발매곡이면 그 곡, bgFrom = 배경이 온 곳('user' | 'cover' | null)
+  const st = { A: null, base: null, fix: null, voice: null, name: '', key: '', lines: [], timed: false, pending: null, recorder: null, tap: null, fresh: false, released: null, bgFrom: null };
   const DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  if (DEV) window.__lumen = { player, vis, st, loadVoice: (f, n) => loadVoice(f, n) }; // 개발 확인용 (localhost에서만)
+  if (DEV) window.__lumen = { player, vis, st, loadVoice: (f, n) => loadVoice(f, n), loadAudio: (f, n) => loadAudio(f, n) }; // 개발 확인용 (localhost에서만)
 
-  /* 곡별 가사 저장 (이 기기에만) — 키: 파일 이름|길이(초), 최대 200곡 */
+  /* 곡별 가사 저장 (이 기기에만) — 키: 파일 이름(발매곡은 앨범-번호)|길이(초), 최대 200곡 */
   const LYR_KEY = 'rebroni-lumen-lyrics';
   const lyrStore = {
     all() { try { return JSON.parse(localStorage.getItem(LYR_KEY)) || {}; } catch (e) { return {}; } },
@@ -108,40 +109,96 @@
     inp.addEventListener('change', () => { if (inp.files[0]) fn(inp.files[0]); inp.value = ''; });
   }
   { const inp = $('#slotImage input'); inp.addEventListener('change', () => { if (inp.files.length) loadBackgrounds([...inp.files]); inp.value = ''; }); }
-  const markSlot = (id, text) => { const s = $(id); s.classList.add('done'); s.querySelector('[data-name]').textContent = text; };
+  const markSlot = (id, text) => { // text가 null이면 처음 안내로 되돌린다
+    const s = $(id), em = s.querySelector('[data-name]');
+    if (em.dataset.def == null) em.dataset.def = em.textContent;
+    s.classList.toggle('done', text != null);
+    em.textContent = text == null ? em.dataset.def : text;
+  };
 
-  async function loadAudio(file, nameOverride) {
+  // 내 파일
+  function loadAudio(file, nameOverride) {
     const name = nameOverride || file.name;
-    markSlot('#slotAudio', name);
+    if (st.bgFrom === 'cover') clearBackgrounds(); // 앞서 들은 발매곡의 커버를 내 곡에 남기지 않는다
+    return openSong({ label: name, name: name.replace(/\.[^.]+$/, ''), key: name, read: () => file.arrayBuffer(), fail: '이 파일을 읽지 못했습니다 · Could not decode this file' });
+  }
+
+  /* 발매곡: 음원·가사·커버를 사이트에서 받아 온다. 배경을 직접 골랐으면 그대로 두고, 감상과 지문 카드만 연다(영상 만들기는 내 파일로만 — exportLocked) */
+  const picker = new MV.SongPicker($('#songDlg'), (song) => loadReleased(song));
+  function openPicker() {
+    $('#songDlg .cov').hidden = st.bgFrom !== 'user';
+    picker.open(st.released && st.released.id); // 방금 들은 곡을 표시해 준다
+  }
+  $('#slotSong').addEventListener('click', openPicker);
+  function loadReleased(song) {
+    if (st.bgFrom !== 'user' || $('#useCover').checked) loadCover(song.cover);
+    $('#useCover').checked = false;
+    return openSong({ label: song.title, name: song.title, key: song.id, released: song, lyrics: song.lyrics, read: (setP) => fetchSong(song.url, setP), fail: '음원을 받지 못했어요. 연결을 확인하고 다시 골라 주세요 · Could not load this song' });
+  }
+  async function fetchSong(url, setP) {
+    setP(0, '음원을 받는 중 · Downloading');
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const total = +r.headers.get('content-length') || 0;
+    if (!total || !r.body) return r.arrayBuffer();
+    const rd = r.body.getReader(), parts = [];
+    let n = 0;
+    try {
+      for (let c = await rd.read(); !c.done; c = await rd.read()) { parts.push(c.value); n += c.value.length; setP(Math.min(1, n / total)); }
+    } catch (e) { rd.cancel().catch(() => {}); throw e; }
+    return new Blob(parts).arrayBuffer();
+  }
+
+  let songJob = 0;
+  const STALE = new Error('다른 곡을 골랐음');
+  // src = { label, name, key, read(setP) → ArrayBuffer, fail, released, lyrics }
+  async function openSong(src) {
+    const job = ++songJob;
+    st.fresh = true;
+    markSlot('#slotAudio', src.released ? null : src.label);
+    markSlot('#slotSong', src.released ? src.label : null);
     $('#intro').classList.remove('gone');
     $('#hud').hidden = true;
-    player.pause();
+    player.pause(); syncPlayBtn();
     const pr = $('#progress');
     pr.hidden = false;
-    const setP = (p, label) => { pr.querySelector('i').style.width = (p * 100).toFixed(1) + '%'; if (label) pr.querySelector('.label').textContent = label; };
+    let p0 = 0, p1 = src.released ? 0.15 : 0; // 발매곡은 막대의 앞 15%가 내려받기
+    const setP = (p, label) => {
+      if (job !== songJob) throw STALE; // 그사이 다른 곡을 골랐으면 내려받기·분석을 여기서 그만둔다
+      pr.querySelector('i').style.width = ((p0 + (p1 - p0) * p) * 100).toFixed(1) + '%';
+      if (label) pr.querySelector('.label').textContent = label;
+    };
     try {
+      const bytes = await src.read(setP);
+      p0 = p1; p1 = 1;
       setP(0, '음원을 여는 중 · Decoding');
-      const buf = await player.ctx.decodeAudioData(await file.arrayBuffer());
+      const buf = await player.ctx.decodeAudioData(bytes);
       const t0 = performance.now();
       const A = await MV.analyze(buf, setP);
       console.info('[lumen] 분석', Math.round(performance.now() - t0), 'ms', { bpm: A.bpm, key: A.key.name, notes: A.notes.length, sections: A.sections.length });
       player.load(buf);
       st.base = A;
       st.voice = null;
-      st.name = name.replace(/\.[^.]+$/, '');
-      st.key = name + '|' + Math.round(buf.duration);
+      st.name = src.name;
+      st.key = src.key + '|' + Math.round(buf.duration);
+      st.released = src.released || null;
+      st.fresh = false;
       st.fix = fixStore.get(st.key);
       st.A = composeAnalysis();
       vis.setAnalysis(st.A);
       vis.gestures = []; updGest();
-      const saved = lyrStore.get(st.key);
+      const saved = lyrStore.get(st.key); // 직접 넣은 가사 → 전에 맞춰 둔 가사 → 앨범에 등록된 가사
       if (st.pending != null) setLyricsText(st.pending, true);
-      else if (saved) setLyricsText(saved, false);
-      else applyLyrics([], false);
+      else if (saved || src.lyrics) setLyricsText(saved || src.lyrics, false);
+      else { $('#lyricsText').value = ''; applyLyrics([], false); }
+      markSlot('#slotLyrics', null);
+      updExportLock();
       showHud();
     } catch (e) {
+      if (job !== songJob) return;
       console.error(e);
-      setP(0, '이 파일을 읽지 못했습니다 · Could not decode this file');
+      p0 = 0;
+      setP(0, src.fail);
     }
   }
 
@@ -177,7 +234,9 @@
       v.src = src;
     });
   }
-  async function loadBackgrounds(files) {
+  let bgJob = 0; // 늦게 읽힌 배경이 나중에 고른 배경을 덮지 않게
+  async function loadBackgrounds(files, cover) {
+    const job = ++bgJob;
     let list = [...files].filter((f) => typeof f === 'string' || isImage(f) || isVideo(f));
     if (list.some((f) => typeof f !== 'string')) list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko', { numeric: true }));
     let nv = 0;
@@ -190,13 +249,42 @@
       try { items.push(await (video ? loadVideoEl(src, isStr ? null : f) : loadImageEl(src))); }
       catch (e) { console.warn('배경을 읽지 못했습니다', f.name || f, e); if (!isStr) URL.revokeObjectURL(src); }
     }
+    if (job !== bgJob) return;
     if (!items.length) { alert('배경 파일을 읽지 못했습니다 (이미지 또는 MP4·WebM 영상).'); return; }
+    st.bgFrom = cover ? 'cover' : 'user';
     vis.setBackgrounds(items);
     updMotionUI(); // 배경이 있어야 배경 밝기를 고를 수 있다
     const nImg = items.filter((b) => b.kind === 'image').length, nVid = items.length - nImg;
     const label = items.length === 1 ? (list[0].name || '배경') : [nImg && `이미지 ${nImg}장`, nVid && `영상 ${nVid}개`].filter(Boolean).join(' · ') + ' — 구간마다 바뀜';
-    markSlot('#slotImage', label);
+    markSlot('#slotImage', cover ? '앨범 커버 · Album cover' : label);
     applyFormat();
+  }
+  function clearBackgrounds() {
+    bgJob++;
+    st.bgFrom = null;
+    vis.setBackgrounds([]);
+    vis.setPalette(MV.defaultPalette());
+    $('#palette').hidden = true;
+    $('#hudPalette').innerHTML = '';
+    for (const v of ['--accent', '--hi']) document.documentElement.style.removeProperty(v);
+    markSlot('#slotImage', null);
+    updMotionUI();
+    applyFormat();
+  }
+  // 앨범 커버를 배경으로. 다른 주소의 그림도 색을 읽을 수 있게 파일로 받아서 연다. 못 받으면 배경 없이
+  async function loadCover(url) {
+    const job = ++bgJob;
+    try {
+      if (!url) throw new Error('커버 없음');
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const b = await r.blob();
+      if (job !== bgJob) return; // 그사이 배경을 직접 골랐거나 다른 곡으로 넘어갔다
+      await loadBackgrounds([new File([b], 'cover', { type: isImage(b) ? b.type : 'image/jpeg' })], true);
+    } catch (e) {
+      console.warn('[lumen] 앨범 커버', e);
+      if (job === bgJob && st.bgFrom === 'cover') clearBackgrounds();
+    }
   }
   const loadImage = (f) => loadBackgrounds([f]);
   vis.onPalette = (P) => showPalette(P);
@@ -236,7 +324,7 @@
   /* ---------- 가사 ---------- */
   function setLyricsText(text, store) {
     $('#lyricsText').value = text;
-    if (!st.A) { st.pending = text; markSlot('#slotLyrics', '가사 준비됨 · ready'); return; }
+    if (!st.A || st.fresh) { st.pending = text; markSlot('#slotLyrics', '가사 준비됨 · ready'); return; } // 다음에 열 곡의 가사
     st.pending = null;
     const r = MV.parseLRC(text);
     let lines = r.lines;
@@ -505,8 +593,34 @@
     if (act === 'poster') openPoster();
     if (act === 'gesture') setGestRec(!gRec);
     if (act === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-    if (act === 'new') { player.pause(); syncPlayBtn(); $('#hud').hidden = true; $('#intro').classList.remove('gone'); }
+    if (act === 'new') {
+      player.pause(); syncPlayBtn();
+      st.fresh = true;
+      for (const s of ['#slotSong', '#slotAudio']) markSlot(s, null);
+      $('#progress').hidden = true;
+      $('#hud').hidden = true;
+      $('#intro').classList.remove('gone');
+    }
   });
+  /* 발매곡은 감상·지문 카드만: 단추를 흐리게 하고, 누르면 까닭을 알려 준다 */
+  function updExportLock() {
+    const b = $('.tools [data-act="record"]');
+    b.classList.toggle('locked', !!st.released);
+    b.setAttribute('aria-disabled', !!st.released);
+  }
+  function exportLocked() {
+    if (!st.released) return false;
+    toast('발매곡은 감상과 지문 카드로 즐겨 주세요. 영상은 내 파일로 만들 수 있어요 · Video export works with your own files');
+    return true;
+  }
+  let msgTimer = 0;
+  function toast(msg) {
+    const t = $('#msgToast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { t.hidden = true; }, 5000);
+  }
   /* ---------- 프리셋: 한 번에 고르는 화면 구성 ----------
    * 그림 층만 바꾸고, 공감각·밝은 곳 피하기·배경 흐리게(스타일)는 그대로 둔다. 고른 구성은 이 기기에 기억(rebroni-lumen-scene). */
   const SCENE_KEY = 'rebroni-lumen-scene';
@@ -709,7 +823,8 @@
   addEventListener('pointermove', poke);
 
   addEventListener('keydown', (e) => {
-    if (dlg.open || posterDlg.open || lisDlg.open || e.target.matches('textarea, input')) return;
+    if (dlg.open || posterDlg.open || lisDlg.open || $('#songDlg').open || e.target.matches('textarea, input')) return;
+    if (!$('#intro').classList.contains('gone')) return; // 첫 화면에서는 단추가 Space·Enter를 받는다
     if (st.tap) {
       if (e.code === 'Space') { e.preventDefault(); tapMark(); }
       else if (e.code === 'Backspace') {
@@ -801,7 +916,7 @@
     return list.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
   }
   function startRecord() {
-    if (!st.A || st.recorder || st.tap) return;
+    if (!st.A || st.recorder || st.tap || exportLocked()) return;
     const mime = pickMime();
     if (!mime) { alert('이 브라우저는 영상 녹화를 지원하지 않습니다 (Chrome·Edge 권장).'); return; }
     player.pause();
@@ -921,7 +1036,7 @@
   }
 
   async function startExport() {
-    if (!st.A || st.export || st.tap) return;
+    if (!st.A || st.export || st.tap || exportLocked()) return;
     const f = resolvedFormat(), [W, H] = FORMATS[f];
     const base = `${st.name}-lumen-${f.replace(':', 'x')}`;
     // PC Chrome·Edge: 저장 위치를 먼저 고르면 디스크에 바로 써서 메모리를 거의 쓰지 않는다 (클릭 직후에 열어야 허용됨)
