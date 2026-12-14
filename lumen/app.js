@@ -64,9 +64,9 @@
   const CAN_EXPORT = typeof window.VideoEncoder === 'function' && typeof window.AudioEncoder === 'function';
   const vis = new MV.Visualizer($('#stage'), { lite: LITE });
   // fresh = 새 곡을 고르는 중(넣은 가사는 다음 곡 것), released = 지금 곡이 발매곡이면 그 곡, bgFrom = 배경이 온 곳('user' | 'cover' | null)
-  const st = { A: null, base: null, fix: null, voice: null, name: '', key: '', lines: [], timed: false, pending: null, recorder: null, tap: null, fresh: false, released: null, bgFrom: null };
+  const st = { A: null, base: null, fix: null, voice: null, name: '', key: '', lines: [], timed: false, pending: null, recorder: null, tap: null, fresh: false, released: null, bgFrom: null, stems: new Map(), band: null, pendStems: null, full: null };
   const DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  if (DEV) window.__lumen = { player, vis, st, loadVoice: (f, n) => loadVoice(f, n), loadAudio: (f, n) => loadAudio(f, n) }; // 개발 확인용 (localhost에서만)
+  if (DEV) window.__lumen = { player, vis, st, loadVoice: (f, n) => loadVoice(f, n), loadAudio: (f, n) => loadAudio(f, n), routeFiles: (f) => routeFiles(f) }; // 개발 확인용 (localhost에서만)
 
   /* 곡별 가사 저장 (이 기기에만) — 키: 파일 이름(발매곡은 앨범-번호)|길이(초), 최대 200곡 */
   const LYR_KEY = 'rebroni-lumen-lyrics';
@@ -91,23 +91,30 @@
   loadFontFor('고요 흐름 고조 두 갈래 나선 소수 6의 배수 바로 곁에 음과 양 팔로 맞물린다 물러서면 마흔네 소용돌이 열린다 더 멀리서 보면 곧게 뻗은 빛줄기가 된다 개');
 
   /* ---------- 파일 ---------- */
-  const isAudio = (f) => /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(f.name);
+  const isAudio = (f) => (/^audio\//.test(f.type) && !/\.midi?$/i.test(f.name)) || /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(f.name);
   const isImage = (f) => /^image\//.test(f.type);
   const isVideo = (f) => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v)$/i.test(f.name);
   const isText = (f) => /\.(lrc|txt|srt|vtt)$/i.test(f.name) || f.type === 'text/plain';
 
   function routeFiles(files) {
     const list = [...files];
-    const bgs = list.filter((f) => isImage(f) || isVideo(f)), txt = list.find(isText), aud = list.find((f) => isAudio(f) && !isVideo(f));
+    const bgs = list.filter((f) => isImage(f) || isVideo(f)), txt = list.find(isText), auds = list.filter((f) => isAudio(f) && !isVideo(f));
+    // 이름에 악기가 적힌 파일 = 스템, 나머지 첫 음원 = 원곡. 처음 화면에 하나만 놓았으면 이름이 무엇이든 그 곡을 연다
+    let stems = auds.filter((f) => MV.stemOf(f.name)), song = auds.find((f) => !MV.stemOf(f.name) && !MV.isBacking(f.name));
+    if (!song && !stems.length) song = auds[0]; // 반주(Inst)만 놓았으면 그것이 곡
+    if (!song && auds.length === 1 && (!st.A || st.fresh)) { song = auds[0]; stems = []; }
+    if (song) { st.fresh = true; if (stems.length) st.pendStems = stems; } // 함께 놓은 가사·스템은 이 곡의 것
     if (bgs.length) loadBackgrounds(bgs);
     if (txt) txt.text().then((t) => setLyricsText(t, true));
-    if (aud) loadAudio(aud);
+    if (song) loadAudio(song);
+    else if (stems.length) loadStems(stems);
   }
 
   for (const [id, fn] of [['#slotAudio', loadAudio], ['#slotLyrics', (f) => f.text().then((t) => setLyricsText(t, true))]]) {
     const inp = $(id + ' input');
     inp.addEventListener('change', () => { if (inp.files[0]) fn(inp.files[0]); inp.value = ''; });
   }
+  { const inp = $('#slotStems input'); inp.addEventListener('change', () => { if (inp.files.length) loadStems([...inp.files]); inp.value = ''; }); }
   { const inp = $('#slotImage input'); inp.addEventListener('change', () => { if (inp.files.length) loadBackgrounds([...inp.files]); inp.value = ''; }); }
   const markSlot = (id, text) => { // text가 null이면 처음 안내로 되돌린다
     const s = $(id), em = s.querySelector('[data-name]');
@@ -179,6 +186,7 @@
       player.load(buf);
       st.base = A;
       st.voice = null;
+      dropBand();
       st.name = src.name;
       st.key = src.key + '|' + Math.round(buf.duration);
       st.released = src.released || null;
@@ -196,6 +204,7 @@
       markSlot('#slotLyrics', null);
       updExportLock();
       showHud();
+      if (st.pendStems) loadStems(st.pendStems);
     } catch (e) {
       if (job !== songJob) return;
       console.error(e);
@@ -319,6 +328,7 @@
     pal.hidden = false;
     pal.innerHTML = sw + `<span class="lbl">${word}</span>`;
     $('#hudPalette').innerHTML = sw;
+    if (st.band) updBandUI(); // 악기 색도 배경을 따라간다
     document.documentElement.style.setProperty('--accent', rgb(P.accent));
     document.documentElement.style.setProperty('--hi', rgb(P.highlight));
   }
@@ -417,11 +427,13 @@
     : !A.hasBeat ? '박을 찾지 못했어요 · No clear beat'
       : Math.min(A.beatConf, A.barConf) >= 0.6 ? '또렷함 · Clear'
         : A.barConf < 0.35 ? '첫 박이 흐릿함 · Bar start unsure' : '대체로 맞음 · Fair');
-  function composeAnalysis() { // 원곡 분석 + (보컬 파일) + (손으로 고친 박) + (손으로 고친 구간)
-    const f = st.fix, A = (st.auto = st.voice ? MV.withVoice(st.base, st.voice.V, f) : f ? MV.retime(st.base, f) : st.base);
+  function composeAnalysis() { // 원곡 분석 + (보컬 파일) + (악기별 파일) + (손으로 고친 박) + (손으로 고친 구간)
+    const f = st.fix, A0 = st.voice ? MV.withVoice(st.base, st.voice.V, f) : st.base;
+    const A = (st.auto = st.band ? MV.withBand(A0, st.band, f) : f && !st.voice ? MV.retime(A0, f) : A0);
     const M = savedMarks(A), B = M ? MV.withSections(A, MV.makeSections(A, M)) : A;
     dir.looks = MV.planShow(B, M ? M.map((m) => m.look) : []);
-    return B;
+    st.full = B;
+    return MV.dimBand(B, bandOff);
   }
   function refreshAnalysis() {
     const A = (st.A = composeAnalysis());
@@ -434,6 +446,86 @@
     updMotionUI();
     drawTimeline();
     updListen();
+    updBandUI();
+  }
+
+  /* ---------- 악기마다 제 빛: 스템(악기별 파일) ----------
+   * 소리는 원곡 그대로 틀고, 스템은 하나씩 열어 듣고 바로 버린다(메모리). 들은 결과(st.stems)만 남겨 나중에 더 넣어도 합쳐진다.
+   * 듣는 동안에도 곡은 계속 들을 수 있고, 다 들으면 한 번에 얹는다. 이 기기에도 저장하지 않는다 */
+  const bandOff = new Set(); // 빛을 꺼 둔 악기
+  let bandJob = 0;
+  const stat = (text, p = 0) => { const el = $('#bandStat'); el.hidden = !text; if (text) { el.querySelector('span').textContent = text; el.querySelector('i').style.width = (p * 100).toFixed(1) + '%'; } };
+  function dropBand() { bandJob++; st.stems = new Map(); st.band = null; bandOff.clear(); stat(''); updBandUI(); }
+  async function loadStems(files) {
+    const pick = new Map();
+    for (const f of files) { const r = isAudio(f) && MV.stemOf(f.name); if (r) pick.set(r, f); }
+    if (!pick.size) { toast('파일 이름에서 악기를 읽지 못했어요. “곡 이름 (Vocals).wav”처럼 악기가 적힌 파일을 골라 주세요 · No instrument in the file names'); return; }
+    if (!st.A || st.fresh) { // 원곡을 열면 그때 듣는다
+      st.pendStems = [...pick.values()];
+      markSlot('#slotStems', `악기 ${pick.size}개 준비됨 — 이제 원곡을 열어 주세요 · Now open the song`);
+      return;
+    }
+    st.pendStems = null;
+    markSlot('#slotStems', null);
+    const job = ++bandJob, n = pick.size, fail = [], long = [];
+    updBandUI();
+    let i = 0;
+    for (const [role, f] of pick) {
+      const name = MV.STEMS[role].ko, say = (p) => { if (job !== bandJob) throw STALE; stat(`악기를 듣는 중 ${i + 1}/${n} · ${name}`, (i + p) / n); };
+      try {
+        say(0);
+        // 분석에 쓰는 22kHz로 바로 풀어 메모리를 절반 아래로
+        const buf = await new OfflineAudioContext(2, 1, MV.analysisInternals.SR).decodeAudioData(await f.arrayBuffer());
+        say(0.1);
+        if (Math.abs(buf.duration - st.base.duration) > 2) long.push(name);
+        else st.stems.set(role, await MV.hearStem(buf, role, st.base, (p) => say(0.1 + 0.9 * p)));
+      } catch (e) {
+        if (job !== bandJob) return; // 다른 곡을 열었거나 스템을 뺐다
+        console.error('[lumen] 스템', f.name, e);
+        fail.push(name);
+      }
+      i++;
+    }
+    const band = st.stems.size ? await MV.makeBand([...st.stems.values()], player.buffer, st.base) : null;
+    if (job !== bandJob) return;
+    bandJob++; // 다 들었다
+    stat('');
+    st.band = band && band.parts.some((p) => !p.quiet) ? band : null;
+    if (st.band && st.band.get('vox')) st.voice = null; // 스템의 보컬이 대신한다
+    refreshAnalysis();
+    const msg = [st.band ? `악기 ${st.band.parts.filter((p) => !p.quiet).length}가지가 제 빛을 냅니다 · Each instrument has its light` : '스템에서 들리는 악기를 찾지 못했어요 · Nothing audible in the stems',
+      long.length && `길이가 원곡과 달라 뺐어요: ${long.join(', ')}`, fail.length && `읽지 못했어요: ${fail.join(', ')}`].filter(Boolean);
+    toast(msg.join(' / '));
+  }
+  function updBandUI() {
+    const box = $('#bandChips'), B = st.band, busy = !$('#bandStat').hidden, on = B ? B.parts.filter((p) => !p.quiet) : [], rest = !dir.on && (vis.preset === 'score' || vis.preset === 'archive');
+    box.hidden = !on.length;
+    const order = Object.keys(MV.STEMS);
+    box.innerHTML = on.slice().sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role)).map((p) => `<button type="button" data-role="${p.role}" aria-pressed="${!bandOff.has(p.role)}" title="${MV.STEMS[p.role].en}" style="--c:${rgb(MV.bandColor(vis.P, p.role))}"><i></i>${MV.STEMS[p.role].ko}</button>`).join('');
+    const quiet = B ? B.parts.filter((p) => p.quiet).map((p) => MV.STEMS[p.role].ko) : [];
+    $('#bandNote').textContent = !B ? 'Suno 스템처럼 악기별로 나뉜 파일을 넣으면 켜져요. 소리는 원곡 그대로예요 · Add stems to use this'
+      : (rest ? '이 장면에서는 새 빛이 쉬고 멜로디만 따라가요 · Resting in this look. ' : '악기를 누르면 그 빛을 끄고 켭니다 · Tap to toggle. ') + (quiet.length ? ` 거의 들리지 않아 뺀 것: ${quiet.join(', ')}` : '');
+    document.querySelector('#bandBox [data-layer]').disabled = !B;
+    $('#bandAdd').disabled = busy;
+    $('#bandAdd').textContent = B ? '스템 더 넣기 · Add more' : '스템 넣기 · Add stems';
+    $('#bandOff').hidden = !B;
+  }
+  $('#bandChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-role]');
+    if (!b || st.export || st.recorder) return;
+    const r = b.dataset.role;
+    bandOff.has(r) ? bandOff.delete(r) : bandOff.add(r);
+    b.setAttribute('aria-pressed', !bandOff.has(r));
+    st.A = MV.dimBand(st.full, bandOff); // 구간·가사 맞춤은 그대로, 그림에서만
+    vis.setAnalysis(st.A);
+    updShow();
+  });
+  $('#bandAdd').addEventListener('click', () => $('#slotStems input').click());
+  $('#bandOff').addEventListener('click', () => { if (st.export || st.recorder) return; dropBand(); refreshAnalysis(); });
+  let bandTick = 0;
+  function tickBand(t) { // 메뉴가 열려 있을 때만: 지금 들리는 악기의 점이 밝아진다
+    if (!st.band || $('#layersPop').hidden || bandTick++ & 1) return;
+    for (const b of $('#bandChips').children) b.style.setProperty('--lv', vis.band.level(st.band.get(b.dataset.role), t).toFixed(2));
   }
 
   /* ---------- 빛의 연출가 ----------
@@ -515,7 +607,7 @@
   function updSongInfo() {
     const A = st.A;
     $('#songInfo').textContent = `${A.key.name} · ${A.hasBeat ? Math.round(A.bpm) + ' BPM' : '자유로운 박 Free time'} · ${A.sections.filter((s) => !s.cont).map((s) => (s.chorus ? '후렴' : s.label)).join(' ')}`;
-    $('#listenInfo').textContent = (A.hasBeat ? `${Math.round(A.bpm)} BPM · ${A.meter}/4 · ` : '') + beatWord(A) + (st.voice ? ' · 보컬 파일' : '');
+    $('#listenInfo').textContent = (A.hasBeat ? `${Math.round(A.bpm)} BPM · ${A.meter}/4 · ` : '') + beatWord(A) + (st.band ? ' · 스템' : st.voice ? ' · 보컬 파일' : '');
   }
   function updListen(msg) {
     const A = st.A;
@@ -529,7 +621,9 @@
       b.disabled = off;
     }
     lisDlg.querySelector('[data-k="voxoff"]').hidden = !st.voice;
-    $('#lisVoxName').textContent = st.voice ? st.voice.name + ' — 음표 ' + A.notes.length + '개' : 'Suno 스템의 Vocals를 넣으면 멜로디가 훨씬 정확해집니다. 소리는 원곡 그대로예요.';
+    const vs = !!(st.band && st.band.get('vox')); // 스템의 보컬로 이미 듣고 있으면 따로 고를 것이 없다
+    lisDlg.querySelector('[data-k="vox"]').hidden = vs;
+    $('#lisVoxName').textContent = vs ? '넣어 둔 스템의 보컬에서 멜로디를 듣고 있어요 · Using the vocal stem' : st.voice ? st.voice.name + ' — 음표 ' + A.notes.length + '개' : 'Suno 스템의 Vocals를 넣으면 멜로디가 훨씬 정확해집니다. 소리는 원곡 그대로예요.';
     $('#lisStatus').textContent = msg || (A.hasBeat ? beatWord(A) : '박을 찾지 못했어요. 박이 있는 곡이면 위를 눌러 알려 주세요 · No clear beat');
   }
   function openListen() {
@@ -727,6 +821,7 @@
     updScoreUI();
     updMotionUI();
     updDirUI();
+    updBandUI();
     try { localStorage.setItem(SCENE_KEY, JSON.stringify({ preset: cur, look: vis.preset, layers: vis.layers, scoreDensity: vis.scoreDensity, scoreManual: scoreOpt.manual, scorePick: scoreOpt.pick, motion: vis.motion.mode, bgLight: vis.bgLight, director: dir.on })); } catch (e) { /* 저장 공간 부족 */ }
   }
   function applyPreset(name) {
@@ -996,7 +1091,21 @@
   addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('#dropHint').hidden = false; });
   addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#dropHint').hidden = true; } });
   addEventListener('dragover', (e) => e.preventDefault());
-  addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('#dropHint').hidden = true; routeFiles(e.dataTransfer.files); });
+  addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('#dropHint').hidden = true; dropped(e.dataTransfer).then(routeFiles); });
+  // 폴더째 놓아도 그 안의 파일을 꺼낸다 (한 겹 안쪽 폴더까지)
+  async function dropped(dt) {
+    const flat = [...dt.files], ents = [...(dt.items || [])].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (!ents.some((x) => x.isDirectory)) return flat;
+    const out = [];
+    const walk = async (x, deep) => {
+      if (x.isFile) return void out.push(await new Promise((ok, no) => x.file(ok, no)));
+      if (deep > 2) return;
+      const rd = x.createReader();
+      for (let got = await new Promise((ok, no) => rd.readEntries(ok, no)); got.length; got = await new Promise((ok, no) => rd.readEntries(ok, no))) for (const y of got) await walk(y, deep + 1);
+    };
+    for (const x of ents) await walk(x, 0).catch((e) => console.warn('[lumen] 폴더', e));
+    return out;
+  }
 
   /* ---------- 녹화 (캔버스 + 소리 → 영상 파일) ---------- */
   function pickMime() {
@@ -1455,6 +1564,7 @@
     if (st.A && (tlTick++ & 3) === 0) {
       drawTimeline();
       panel.tick(t);
+      tickBand(t);
       $('#tNow').textContent = fmt(t);
       if (st.recorder) $('#recTime').textContent = fmt(t);
     }

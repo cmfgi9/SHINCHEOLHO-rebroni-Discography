@@ -95,7 +95,7 @@
       const idx = [];
       chars.forEach((c, k) => { if (c.trim() !== '') idx.push(k); });
       let cand = [];
-      for (const n of A.notes) {
+      for (const n of A.sung || A.notes) { // 스템이 있으면 사람이 부른 음만
         if (n.t0 < L.t - 0.15) continue;
         if (n.t0 >= end) break;
         const prevN = cand[cand.length - 1];

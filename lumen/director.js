@@ -36,7 +36,7 @@
     if (!n) return [];
     const G = new Map();
     S.forEach((s, i) => { if (!G.has(s.group)) G.set(s.group, []); G.get(s.group).push(i); });
-    const len = (s) => s.t1 - s.t0, sung = (s) => A.notes.reduce((v, x) => v + Math.max(0, Math.min(x.t1, s.t1) - Math.max(x.t0, s.t0)), 0) / Math.max(0.1, len(s));
+    const len = (s) => s.t1 - s.t0, sung = (s) => (A.sung || A.notes).reduce((v, x) => v + Math.max(0, Math.min(x.t1, s.t1) - Math.max(x.t0, s.t0)), 0) / Math.max(0.1, len(s));
     const hasChorus = S.some((s) => s.chorus), looks = ['cosmos', 'nebula', 'fluid', 'terrain', 'archive'].filter((k) => can[k] !== false);
     const groups = [...G.values()].map((I) => {
       const dur = I.reduce((v, i) => v + len(S[i]), 0), mean = (f) => I.reduce((v, i) => v + f(S[i]) * len(S[i]), 0) / dur;
