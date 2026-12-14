@@ -307,7 +307,7 @@ void main() {
         if (!p) { prev = null; continue; }
         if (prev) {
           const fut = tt > t, far = clamp(1 - (tt - t) / 13, 0, 1);
-          const col = vis.synRot(P.pitchColors[((Math.round(m) % 12) + 12) % 12], vis.pitchHue(m));
+          const col = vis.noteCol(m, vis.whoAt(ip));
           const al = (fut ? 0.3 + 0.5 * far : 0.95) * (0.4 + 0.6 * A.conf[ip]), w = Math.max(1.2, ((k * (fut ? 18 : 22)) / p[2]) * (0.6 + dyn));
           const rgb = `${col[0] | 0},${col[1] | 0},${col[2] | 0}`;
           ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]);
@@ -321,7 +321,7 @@ void main() {
       if (!Number.isNaN(m)) {
         const p = pos(t, m);
         if (p) {
-          const col = vis.synRot(P.pitchColors[((Math.round(m) % 12) + 12) % 12], vis.pitchHue(m)), sz = (k * (70 + 110 * dyn)) / p[2];
+          const col = vis.noteCol(m, vis.whoAt(ip)), sz = (k * (70 + 110 * dyn)) / p[2];
           ctx.globalAlpha = 0.85;
           ctx.drawImage(vis._sprite(col), p[0] - sz / 2, p[1] - sz / 2, sz, sz);
           ctx.globalAlpha = 1;

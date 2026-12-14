@@ -120,7 +120,7 @@
   }
 
   // 멜로디를 찾을 때 덜어 낼 것: 옆으로 퍼진 소리(side)와 오래 깔리는 반주(bg). 보컬만 있는 파일은 덜어 낼 것이 없다
-  const FROM_MIX = { side: 1, bg: 0.5 }, FROM_VOICE = { side: 0, bg: 0 }, BG_SEC = 1.2;
+  const FROM_MIX = { side: 1, bg: 0.5 }, FROM_VOICE = { side: 0, bg: 0, lo: 0.12, span: 0.2 }, BG_SEC = 1.2;
   /* opts.voice = true: 보컬만 있는 파일 — 멜로디·구절만 읽는다(박·구간은 원곡에서) */
   MV.analyze = async function (audioBuffer, onProgress, opts) {
     const voiceOnly = !!(opts && opts.voice), MEL = voiceOnly ? FROM_VOICE : FROM_MIX;
@@ -154,6 +154,7 @@
         im1[k] = 0;
       }
       rms[i] = Math.sqrt(e / N1);
+      if (voiceOnly) { if ((i & 4095) === 0) { prog(0.04 + 0.22 * (i / n1)); await yieldUI(); } continue; } // 보컬 파일에서는 강약만 쓴다
       fft1(re1, im1);
       let fl = 0, lo = 0, sn = 0, hi = 0, cs = 0, ms = 0;
       for (let k = 1; k < half1; k++) {
@@ -347,7 +348,9 @@
       if (fE[i] < eGate) continue;
       const v = candV[i * KC + sel[i]];
       const ref = Math.max(0.5 * vRef, 1.25 * locRef[i]);
-      conf[i] = Math.pow(clamp01((peaky[i] - pLo) / (pHi - pLo)), 0.35) * clamp01((v - 0.3 * vRef) / (0.45 * vRef)) * clamp01((v - 0.5 * ref) / (0.35 * ref));
+      const clear = Math.pow(clamp01((peaky[i] - pLo) / (pHi - pLo)), 0.35);
+      // 보컬만 있는 파일은 가려낼 반주가 없다 — 배음이 적은 맑은 소리(가성·허밍)와 여린 소리도 노래로 듣는다
+      conf[i] = voiceOnly ? clear * clamp01((v - MEL.lo * vRef) / (MEL.span * vRef)) : clear * clamp01((v - 0.3 * vRef) / (0.45 * vRef)) * clamp01((v - 0.5 * ref) / (0.35 * ref));
     }
     /* 프레임마다 따로 판정하면 노래 한 음이 여러 조각으로 끊긴다.
      * 높이가 매끄럽게 이어지는 선을 통째로 보고, 평균이 또렷하면 그 음 전체를 살린다(자음·숨으로 빈 곳에서만 나눈다) */
@@ -868,5 +871,5 @@
     return secs;
   }
 
-  MV.analysisInternals = { makeFFT, percentile };
+  MV.analysisInternals = { SR, makeFFT, hann, percentile, median, movingAvg, envelope, pickPeaks, toMidSide, yieldUI, clamp01 };
 })();

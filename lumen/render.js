@@ -73,11 +73,12 @@
       this.lite = !!opts.lite; // 가벼운 모드(휴대폰 미리 보기): 해상도·빛 가루 수를 줄임
       this.cv = canvas;
       this.ctx = canvas.getContext('2d');
-      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true, score: false, motif: true };
+      this.layers = { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true, blur: false, syn: true, mask: true, score: false, motif: true, band: true };
       this.cosmos = new MV.PrimeCosmos();
       this.ring = new MV.SoundRing();
       this.score = new MV.Score();        // 악보 — 켜면 멜로디 리본 자리를 대신한다
       this.motif = new MV.Motif();        // 돌아오는 빛 — 다시 나오는 구간마다 같은 꽃
+      this.band = new MV.BandLight();     // 악기마다 제 빛 — 스템을 넣은 곡에서만
       this.scoreDensity = 'phrases';      // 악보 밀도: lines(선만) · phrases(구절) · bars(마디)
       this.P = MV.defaultPalette();
       this.sprites = new Map();
@@ -126,6 +127,7 @@
       this.nebula.reset(this.lite ? 600 : 1800);
       if (this.fluid) this.fluid.reset();
       if (this.terrain) this.terrain.reset();
+      this.band.reset();
       this.rings = [];
       this.bumps = [];
       this.twinkles = [];
@@ -183,7 +185,7 @@
     setAspect(a) { this.aspect = a || 0; this.resize(); }
     dispose() { if (this.fluid) this.fluid.dispose(); if (this.terrain) this.terrain.dispose(); this.fluid = this.terrain = null; }
 
-    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this.score.setAnalysis(A); this.motif.setAnalysis(A); this.motion.setAnalysis(A); this._planBgs(); }
+    setAnalysis(A) { this.A = A; this.reset(); this.cosmos.setAnalysis(A); this.ring.setAnalysis(A); this.score.setAnalysis(A); this.motif.setAnalysis(A); this.band.setAnalysis(A); this.motion.setAnalysis(A); this._planBgs(); }
     setPalette(P) { this.P = P; this.sprites.clear(); this._syn = new Map(); }
     /* ---- 공감각: 높은 음은 색상 +30°, 낮은 음은 −30° (5° 단위로 나눠 캐시 — 스프라이트 수가 늘지 않게) ---- */
     pitchHue(m) {
@@ -199,6 +201,12 @@
       if (!v) { v = hueRot(c, q).map((x) => Math.round(x)); this._syn.set(key, v); }
       return v;
     }
+    // 음의 색. who = 멜로디를 이어받은 악기(없으면 노래 — 12음의 색)
+    noteCol(m, who) {
+      return who ? this.synRot(this.bandCol(who), this.pitchHue(m) * 0.5) : this.synRot(this.P.pitchColors[((Math.round(m) % 12) + 12) % 12], this.pitchHue(m));
+    }
+    whoAt(ip) { const k = this.A && this.A.who ? this.A.who[ip] : 0; return k ? this.A.band.parts[k - 1].role : undefined; }
+    bandCol(role) { let c = this._syn.get('band:' + role); if (!c) this._syn.set('band:' + role, (c = MV.bandColor(this.P, role))); return c; }
     setLyrics(lines) { this.lyrics = lines || []; this.dissolved = new Set(); }
     /* ---- 배경 (이미지 여러 장 · 영상) ---- */
     // items: [{ el, kind, w, h, P }] — 이미지는 흐린 사본을 미리 만들고, 영상은 프레임마다 작게 줄여 흐리게 쓴다
@@ -493,7 +501,7 @@
       while (p.note < A.notes.length && A.notes[p.note].t0 <= t) {
         const n = A.notes[p.note++];
         if (this.layers.melody && this.layers.particles) {
-          const col = P.pitchColors[((Math.round(n.midi) % 12) + 12) % 12];
+          const col = n.who ? this.bandCol(n.who) : P.pitchColors[((Math.round(n.midi) % 12) + 12) % 12];
           this._spawn(geo.playX, geo.Y(n.midi), Math.round(5 + 16 * n.vel * (0.6 + 0.6 * lv)), {
             vmin: 30, vmax: 140 + 120 * n.vel, lmin: 0.9, lmax: 2.2, smin: 5, smax: 15, cols: [col, P.highlight],
           });
@@ -539,6 +547,7 @@
       s.on = {
         terrain: !!A && layers.terrain, fluid: !!A && layers.fluid, nebula: !!A && layers.nebula, cosmos: !!A && layers.cosmos, ring: !!A && layers.ring,
         rays: !(s.sg && s.sg.big), // 악보 장면은 악보와 가사만
+        band: !!A && !!A.band && layers.band && s.preset !== 'score' && s.preset !== 'archive',
         motif: !!A && layers.motif && s.preset !== 'score' && s.preset !== 'archive', // 악보·나이테는 그 그림만
         harmony: !!A && layers.harmony, rhythm: !!A && layers.rhythm, melody: !!A && layers.melody && !s.sg, particles: layers.particles, score: !!s.sg,
       };
@@ -641,6 +650,7 @@
       this.rayI += (rayTarget - this.rayI) * Math.min(1, dt * 0.8);
       const c = { t, dt, mdt, s, dyn, terrOn, P };
       if (st) this._rouse(st, c, geo0);
+      if (A && A.band) this.band.step(t, dt);
       this.liftTo = Y.lift;
       this.lift = X && both.motif ? X.lift + (Y.lift - X.lift) * e : Y.lift;
       this._light(c, both, geo, true);
@@ -697,6 +707,7 @@
         this.nebula.draw(this, geo);
       }
       if (on.terrain && terrOn) this.terrain.drawRibbon(this, t, dyn);
+      if (on.band) this.band.draw(this, t, geo);
       if (on.cosmos) this.cosmos.draw(this, t, dt, geo, s, dyn);
       if (on.ring) {
         // 나이테 장면 + 세로 화면: 얼굴(위쪽)을 비켜 아래로 내리고 조금 작게
@@ -878,7 +889,7 @@
       // 부르는 음 → 그 음의 별로 가는 가는 실
       if (!Number.isNaN(s.pitch) && this.layers.melody) {
         const pc = ((Math.round(s.pitch) % 12) + 12) % 12;
-        ctx.strokeStyle = rgba(this.synRot(P.pitchColors[pc], this.pitchHue(s.pitch)), 0.1 + 0.25 * s.conf);
+        ctx.strokeStyle = rgba(this.noteCol(s.pitch, this.whoAt(s.ip)), 0.1 + 0.25 * s.conf);
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(geo.playX, this.orb.y);
@@ -927,7 +938,7 @@
       const ctx = this.ctx, A = this.A, P = this.P;
       const past = 4.2, fut = 5.4, X = (tt) => geo.playX + (tt - t) * geo.pps;
       const FLOAT = 9; // 지나간 노래가 위로 떠오르는 속도(px/s)
-      const pcCol = (m) => this.synRot(P.pitchColors[((Math.round(m) % 12) + 12) % 12], this.pitchHue(m)); // 공감각: 높을수록 색상이 돈다
+      const pcCol = (m, who) => this.noteCol(m, who); // 공감각: 높을수록 색상이 돈다
       // 지나간 노래: 빛의 리본 (실제 음 높이 곡선 — 비브라토까지 보인다)
       const i0 = clamp(Math.floor((t - past - A.offP) * A.fpsP), 0, A.pitch.length - 1);
       const i1 = clamp(Math.floor((t - A.offP) * A.fpsP), 0, A.pitch.length - 1);
@@ -941,7 +952,7 @@
         const io = clamp(Math.round((t0 - A.offO) * A.fpsO), 0, A.dyn.length - 1);
         const w = geo.u * (1.5 + 10 * A.dyn[io] * A.conf[i]);
         const a = Math.pow(1 - clamp(age, 0, 1), 1.6) * (0.25 + 0.6 * A.conf[i]);
-        ctx.strokeStyle = rgba(pcCol(m0), a);
+        ctx.strokeStyle = rgba(pcCol(m0, this.whoAt(i)), a);
         ctx.lineWidth = w;
         ctx.beginPath();
         ctx.moveTo(X(t0), geo.Y(m0) - (t - t0) * FLOAT);
@@ -954,7 +965,7 @@
         const n = A.notes[k];
         if (n.t0 > t + fut) break;
         if (n.t1 < t - past) continue;
-        const col = pcCol(n.midi), y = geo.Y(n.midi);
+        const col = pcCol(n.midi, n.who), y = geo.Y(n.midi);
         const x0 = X(n.t0), x1 = X(n.t1);
         const h = geo.u * (5 + 9 * n.vel);
         if (n.t0 > t) {
@@ -991,7 +1002,7 @@
       this.orb.y += (ty - this.orb.y) * Math.min(1, dt * 18);
       this.orb.a += ((voiced ? 0.35 + 0.65 * s.conf : 0) - this.orb.a) * Math.min(1, dt * 8);
       if (this.orb.a > 0.02) {
-        const col = voiced ? pcCol(s.pitch) : P.primary;
+        const col = voiced ? pcCol(s.pitch, this.whoAt(s.ip)) : P.primary;
         const sz = geo.u * (80 + 170 * dyn) * (0.6 + 0.4 * this.orb.a);
         ctx.globalAlpha = this.orb.a;
         ctx.drawImage(this._sprite(col), geo.playX - sz / 2, this.orb.y - sz / 2, sz, sz);

@@ -171,13 +171,13 @@
           const pu = li / f + off, px = X(pu), py = g.Y(sm[li]);
           if (li === i - 1 && Math.abs(sm[i] - sm[li]) < 4) {
             const io = clamp(Math.round((u - A.offO) * A.fpsO), 0, A.dyn.length - 1), lv = Math.round(this._level(A.dyn[io]) * 4);
-            const key = Math.round(sm[i]) * 100 + lv * 10 + (u <= t ? 1 : 0);
+            const who = vis.whoAt(i), key = Math.round(sm[i]) * 100 + lv * 10 + (u <= t ? 1 : 0) + (who ? A.who[i] * 1e5 : 0);
             let pt = paths.get(key);
-            if (!pt) paths.set(key, (pt = { path: new Path2D(), m: Math.round(sm[i]), lv: lv / 4, past: u <= t, last: -1 }));
+            if (!pt) paths.set(key, (pt = { path: new Path2D(), m: Math.round(sm[i]), who, lv: lv / 4, past: u <= t, last: -1 }));
             if (pt.last !== li) pt.path.moveTo(px, py);
             pt.path.lineTo(x, y);
             pt.last = i;
-            if (i & 1) glow.push([x, y, pt.m, lv / 4, u <= t]);
+            if (i & 1) glow.push([x, y, pt.m, lv / 4, u <= t, who]);
           } else if (u - pu < JOIN) { link.moveTo(px, py); link.bezierCurveTo((px + x) / 2, py, (px + x) / 2, y, x, y); }
         }
         li = i;
@@ -189,14 +189,14 @@
       ctx.stroke(link);
       ctx.globalCompositeOperation = 'lighter';
       const gs = w * 6;
-      for (const [x, y, m, lv, old] of glow) {
+      for (const [x, y, m, lv, old, who] of glow) {
         ctx.globalAlpha = (old ? 0.13 : 0.05) * (0.4 + 0.6 * lv);
-        ctx.drawImage(vis._sprite(this._hue(vis, m)), x - gs / 2, y - gs / 2, gs, gs);
+        ctx.drawImage(vis._sprite(this._hue(vis, m, who)), x - gs / 2, y - gs / 2, gs, gs);
       }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       for (const o of paths.values()) {
-        const col = this._hue(vis, o.m), a = (o.past ? 1 : 0.72) * (0.55 + 0.45 * o.lv);
+        const col = this._hue(vis, o.m, o.who), a = (o.past ? 1 : 0.72) * (0.55 + 0.45 * o.lv);
         ctx.strokeStyle = rgba(o.past ? toWhite(col, 0.25) : col, a);
         ctx.lineWidth = w;
         ctx.stroke(o.path);
@@ -204,7 +204,7 @@
     }
 
     // 공감각 색 (공감각을 끄면 음이름 색 그대로)
-    _hue(vis, m) { return vis.synRot(vis.P.pitchColors[mod12(m)], vis.pitchHue(m)); }
+    _hue(vis, m, who) { return vis.noteCol(m, who); }
 
     /* 구절·마디: 음표 막대 */
     _notes(vis, t, g, bars) {
@@ -259,7 +259,7 @@
       };
       for (const i of list) {
         const n = N[i], pc = mod12(n.midi), lv = this._level(n.vel), y = g.Y(n.midi), x0 = X(n.t0), x1 = X(n.t1);
-        const col = bars ? (this.inKey[pc] ? P.primary : this._contrast(P)) : this._hue(vis, n.midi);
+        const col = bars ? (this.inKey[pc] ? P.primary : this._contrast(P)) : this._hue(vis, n.midi, n.who);
         const b = 0.55 + 0.45 * lv; // 밝기 = 세기
         let a;
         if (n.t0 > t || n.t1 < t) { // 막대 둘레에 번지는 빛
@@ -326,7 +326,7 @@
       o.y += (ty - o.y) * Math.min(1, dt * 18);
       o.a += ((on ? 0.4 + 0.6 * s.conf : 0) - o.a) * Math.min(1, dt * 8);
       if (o.a < 0.02) return;
-      const col = on && vis.scoreDensity !== 'bars' ? this._hue(vis, m) : vis.P.primary;
+      const col = on && vis.scoreDensity !== 'bars' ? this._hue(vis, m, vis.whoAt(s.ip)) : vis.P.primary;
       const sz = g.k * (g.big ? 62 + 70 * dyn : 44 + 50 * dyn) * (0.6 + 0.4 * o.a), c = sz * 0.36;
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = o.a;

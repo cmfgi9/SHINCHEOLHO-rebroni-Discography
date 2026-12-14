@@ -256,7 +256,7 @@ void main() {
       const cx = geo.cx, cy = geo.cy;
       const c01 = (c, k) => [(c[0] / 255) * k, (c[1] / 255) * k, (c[2] / 255) * k];
       const pc = (m) => ((Math.round(m) % 12) + 12) % 12;
-      const colOf = (m) => vis.synRot(P.pitchColors[pc(m)], vis.pitchHue(m));
+      const colOf = (m, who) => vis.noteCol(m, who);
 
       // 이동(되감기·건너뛰기)했으면 지난 사건은 건너뛴다
       if (this.lastT < 0 || t < this.lastT || t - this.lastT > 0.5) {
@@ -270,7 +270,7 @@ void main() {
         const a = (((pc(n.midi) * 7) % 12) / 12) * TAU - Math.PI / 2 + this.clock * 0.05;
         const r = S * 0.2, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
         const F = 260 + 700 * n.vel, ox = Math.cos(a), oy = Math.sin(a);
-        this._splat(W, H, x, y, (0.55 * ox - 0.85 * oy) * F, (0.55 * oy + 0.85 * ox) * F, c01(colOf(n.midi), 0.35 + 0.55 * n.vel), 0.045);
+        this._splat(W, H, x, y, (0.55 * ox - 0.85 * oy) * F, (0.55 * oy + 0.85 * ox) * F, c01(colOf(n.midi, n.who), 0.35 + 0.55 * n.vel), 0.045);
       }
       // 강박: 가운데서 작은 물결
       while (this.beatI < A.beats.length && A.beats[this.beatI] <= t) {
@@ -298,7 +298,7 @@ void main() {
         const lo = A.pitchRange[0], hi = A.pitchRange[1], h = clamp((s.pitch - lo) / Math.max(1, hi - lo), 0, 1);
         const a = this.phase, r = S * (0.08 + 0.14 * h), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
         const F = 90 + 260 * dyn;
-        this._splat(W, H, x, y, -Math.sin(a) * F, Math.cos(a) * F, c01(colOf(s.pitch), 0.08 * s.conf * (0.4 + dyn)), 0.03);
+        this._splat(W, H, x, y, -Math.sin(a) * F, Math.cos(a) * F, c01(colOf(s.pitch, vis.whoAt(s.ip)), 0.08 * s.conf * (0.4 + dyn)), 0.03);
       }
       // 절정 직전: 가운데로 휘감겨 듦
       if (build > 0.15) {

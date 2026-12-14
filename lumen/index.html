@@ -10,7 +10,7 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=13" />
+  <link rel="stylesheet" href="lumen.css?v=14" />
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -43,6 +43,11 @@
         <input type="file" accept=".lrc,.srt,.vtt,.txt,text/plain" hidden />
         <b>가사</b><span class="en">Lyrics</span>
         <em data-name>LRC·SRT·TXT, 나중에 붙여 넣어도 됩니다</em>
+      </label>
+      <label class="slot wide" id="slotStems">
+        <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.opus,.flac" multiple hidden />
+        <b>악기별 파일 · 스템</b><span class="en">Stems</span>
+        <em data-name>Suno 스템을 한꺼번에 고르면 악기마다 제 빛을 냅니다. 소리는 원곡 그대로예요</em>
       </label>
     </div>
     <div class="palette" id="palette" hidden></div>
@@ -91,6 +96,12 @@
           <button type="button" data-preset="archive"><b>나이테</b><span class="en">Sound Ring Archive</span><small>곡 전체가 자라는 지문</small></button>
           <button type="button" data-preset="score"><b>악보</b><span class="en">Score</span><small>음높이 · 길이 · 박</small></button>
         </div>
+      </div>
+      <div id="bandBox">
+        <label><input type="checkbox" data-layer="band" checked /> 악기마다 제 빛 <span class="en">Light per instrument</span></label>
+        <div id="bandChips" role="group" aria-label="악기 · Instruments" hidden></div>
+        <small id="bandNote"></small>
+        <div class="brow"><button type="button" id="bandAdd">스템 넣기 · Add stems</button><button type="button" id="bandOff" hidden>스템 빼기 · Remove</button></div>
       </div>
       <label class="fmt">화면 비율 <span class="en">Format</span>
         <select id="fmtSel">
@@ -256,6 +267,7 @@
   <div id="posterToast" hidden><span>곡이 남긴 무늬를 카드로 · Sound fingerprint</span><button type="button">지문 카드 만들기</button></div>
 
   <div id="msgToast" role="status" hidden></div>
+  <div id="bandStat" role="status" hidden><i></i><span></span></div>
 
   <div id="tapBar" hidden>
     <div class="tap-now"><span>다음 줄 · Next</span><b id="tapLine"></b></div>
@@ -275,24 +287,26 @@
       <button type="button" data-x="close">닫기 · Close</button>
     </div>
   </div>
-  <div id="dropHint" hidden>여기에 놓기 · Drop files</div>
+  <div id="dropHint" hidden>여기에 놓기 — 음원·스템 폴더·배경·가사 · Drop files</div>
 
-  <script src="analysis.js?v=5"></script>
+  <script src="analysis.js?v=6"></script>
   <script src="form.js?v=1"></script>
+  <script src="stems.js?v=1"></script>
   <script src="palette.js?v=1"></script>
-  <script src="lyrics.js?v=2"></script>
+  <script src="lyrics.js?v=3"></script>
   <script src="cosmos.js?v=6"></script>
   <script src="ring.js?v=3"></script>
   <script src="nebula.js?v=4"></script>
-  <script src="fluid.js?v=3"></script>
-  <script src="terrain.js?v=3"></script>
-  <script src="score.js?v=2"></script>
+  <script src="fluid.js?v=4"></script>
+  <script src="terrain.js?v=4"></script>
+  <script src="score.js?v=3"></script>
   <script src="motion.js?v=1"></script>
   <script src="motif.js?v=2"></script>
-  <script src="director.js?v=1"></script>
+  <script src="director.js?v=2"></script>
   <script src="director-panel.js?v=1"></script>
-  <script src="render.js?v=17"></script>
+  <script src="band.js?v=1"></script>
+  <script src="render.js?v=18"></script>
   <script src="songs.js?v=1"></script>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>
