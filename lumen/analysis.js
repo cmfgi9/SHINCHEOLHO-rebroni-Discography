@@ -521,6 +521,12 @@
     return Object.assign(B, rhythm(B, fix));
   };
 
+  /* 손으로 고친 구간을 얹는다 (director.js): 박·화음은 그대로 두고 세기 순위·절정·차오름·터지는 순간만 그 구간에 맞춰 다시 정한다 */
+  MV.withSections = function (A, sections) {
+    const S = weigh(sections.map((s) => Object.assign({}, s, { climax: false })), A.dynRaw, A.fpsO, A.offO);
+    return Object.assign({}, A, { sections: S }, buildCurve(S, A.duration, A.fpsO, A.offO, A.dyn.length));
+  };
+
   /* ---------- 박·마디·구간 ----------
    * ① 빠르기: 한 박뿐 아니라 반 박·2박·마디·2마디 주기가 함께 살아 있는 후보를 고른다.
    *    (점 리듬 때문에 생기는 2:3·3:4 가짜 주기는 '반 박' 자리에 타격이 없다)

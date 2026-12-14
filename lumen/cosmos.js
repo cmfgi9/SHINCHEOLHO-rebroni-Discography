@@ -261,11 +261,11 @@
       g.globalCompositeOperation = prev;
     }
 
-    drawCaption(vis, t) {
+    drawCaption(vis, t, k = 1) {
       const age = vis.wall - this.stageAt;
       if (this.stage < 0 || age < 0 || age > 7) return;
       const ctx = vis.ctx, P = vis.P, g = STAGES[this.stage];
-      const a = age < 0.8 ? age / 0.8 : age > 5.5 ? Math.max(0, 1 - (age - 5.5) / 1.5) : 1;
+      const a = k * (age < 0.8 ? age / 0.8 : age > 5.5 ? Math.max(0, 1 - (age - 5.5) / 1.5) : 1);
       const fs = clamp(vis.W * 0.0125, 11, 20), x = vis.W * 0.035, maxW = Math.max(vis.W * 0.22, fs * 17);
       const KR = `400 ${fs}px "Gowun Batang","Noto Serif KR","Batang",serif`;
       ctx.font = KR;

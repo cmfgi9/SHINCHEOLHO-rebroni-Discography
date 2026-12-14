@@ -276,8 +276,63 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 #scoreLegend .en { font-size: 12px; }
 #layersPop { width: min(374px, calc(100vw - 32px)); }
 #presetRow { width: 100%; }
+
+/* 빛의 연출가: 장면 카드 맨 위 + 구간마다 고르는 판(그림을 가리지 않게 옆에 붙는다) */
+#dirCard {
+  display: block; width: 100%; margin-bottom: 6px; padding: 9px 10px; text-align: left; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: inherit; font: inherit;
+}
+#dirCard b { font-size: 13.5px; font-weight: 600; }
+#dirCard .en { margin-left: 6px; font-size: 11px; opacity: 0.7; }
+#dirCard small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.4; opacity: 0.7; }
+#dirCard.on { border-color: var(--accent); background: rgba(255, 255, 255, 0.12); box-shadow: 0 0 0 1px var(--accent) inset; }
+#dirRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; font-size: 12px; }
+#dirRow span { color: var(--accent); }
+#dirRow button { flex: none; border: 1px solid var(--accent); background: transparent; color: inherit; border-radius: 999px; padding: 5px 11px; cursor: pointer; font-size: 12px; }
+#dirRow button:hover { background: rgba(255, 255, 255, 0.08); }
+#dirNote { font-size: 12px; line-height: 1.5; color: var(--accent); }
+.pop label:has(input:disabled) { opacity: 0.38; cursor: default; }
+#dirPanel { display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 32px)); padding: 12px 8px 12px 14px; max-height: calc(100vh - 170px); max-height: calc(100dvh - 170px); }
+#dirPanel header { display: flex; align-items: center; justify-content: space-between; padding-right: 6px; }
+#dirPanel header b { font: 600 15px var(--kr); }
+#dirPanel header button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; font-size: 14px; }
+#dirPanel header button:hover { background: rgba(255, 255, 255, 0.1); }
+#dirPanel p { margin: 0; padding-right: 8px; font-size: 12px; line-height: 1.5; opacity: 0.75; }
+#dirPanel .secs { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0 6px 0 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+#dirPanel .row { display: grid; grid-template-columns: 10px 34px 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 4px 8px; border: 0; border-left: 2px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+#dirPanel .row:hover { background: rgba(255, 255, 255, 0.07); }
+#dirPanel i { width: 9px; height: 9px; border-radius: 50%; }
+#dirPanel .row .t { font-variant-numeric: tabular-nums; opacity: 0.7; }
+#dirPanel .row b { font-weight: 500; }
+#dirPanel .row em { font-style: normal; color: var(--accent); }
+#dirPanel .row .lk { opacity: 0.75; font-size: 12.5px; }
+#dirPanel .sec.now .row { border-left-color: var(--hi); }
+#dirPanel .sec.sel { margin: 2px 0; border-radius: 8px; background: rgba(255, 255, 255, 0.07); }
+#dirPanel .body { display: grid; gap: 9px; padding: 4px 10px 11px; font-size: 13px; }
+#dirPanel .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+#dirPanel .chips button { min-height: 44px; padding: 5px 4px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 12.5px; line-height: 1.25; cursor: pointer; }
+#dirPanel .chips i { display: inline-block; margin-right: 5px; }
+#dirPanel .chips .en { display: block; font-size: 10.5px; }
+#dirPanel .chips button:hover { background: rgba(255, 255, 255, 0.08); }
+#dirPanel .chips button.on { border-color: var(--accent); background: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 1px var(--accent) inset; }
+#dirPanel .all { font-size: 12.5px; }
+#dirPanel summary { padding: 3px 0; font-size: 12.5px; cursor: pointer; }
+#dirPanel .fix { display: grid; gap: 6px; padding-top: 6px; }
+#dirPanel .fix label, #dirPanel .edge { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#dirPanel .fix select { flex: 0 1 150px; padding: 6px 8px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; background: rgba(255, 255, 255, 0.08); color: inherit; font: inherit; font-size: 13px; }
+#dirPanel .fix select option { color: #111; }
+#dirPanel .fix button, #dirPanel footer button { min-height: 34px; padding: 5px 10px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+#dirPanel .fix button:hover, #dirPanel footer button:hover { border-color: var(--accent); }
+#dirPanel button:disabled { opacity: 0.4; cursor: default; border-color: rgba(255, 255, 255, 0.18); }
+#dirPanel .edge b { font-weight: 500; font-variant-numeric: tabular-nums; }
+#dirPanel footer { display: flex; align-items: center; gap: 10px; padding-right: 8px; }
+#dirPanel footer button { flex: none; }
+#dirPanel footer small { font-size: 11.5px; line-height: 1.4; opacity: 0.65; }
 @media (max-width: 720px) { /* 조작판을 가리지 않게 그 위로 — [표현]을 다시 눌러 닫을 수 있다 */
   #layersPop { left: 16px; right: 16px; width: auto; bottom: 160px; max-height: calc(100vh - 176px); max-height: calc(100dvh - 176px); }
+  #dirPanel { left: 16px; right: 16px; width: auto; bottom: 160px; max-height: 42vh; max-height: 42dvh; }
+  #dirPanel p, #dirPanel footer small { display: none; } /* 그림이 보이도록 판을 낮게 */
+  #dirPanel .row { min-height: 40px; }
   #posterToast, #msgToast { bottom: 166px; width: max-content; max-width: calc(100vw - 32px); }
 }
 
@@ -303,3 +358,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 #songDlg .cov .en { display: inline; }
 #songDlg .cov input { accent-color: var(--accent); }
 @media (max-width: 480px) { #songDlg { padding: 20px 16px 16px; } }
+/* 휴대폰: 연출가 판이 열려 있는 동안 그림을 판 위쪽으로 올려, 바꾸는 대로 보이게 */
+@media (max-width: 720px) and (min-height: 600px) {
+  body:has(#dirPanel:not([hidden])) #stage { height: calc(58vh - 168px); height: calc(58dvh - 168px); }
+}
