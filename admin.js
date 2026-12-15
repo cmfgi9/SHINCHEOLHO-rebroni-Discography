@@ -381,7 +381,7 @@ function addTrackRow(t = {}) {
     <input type="url" class="t-apple" value="${escAttr(t.links?.apple || "")}">
     <label>YouTube</label>
     <input type="url" class="t-youtube" value="${escAttr(t.links?.youtube || "")}">
-    <label>가사 — 한국어 (선택)</label>
+    <label>가사 — 한국어 (선택 · LRC를 붙여 넣으면 빛의 악보에서 노래와 시간이 맞고, 사이트 가사 창에는 글만 보입니다)</label>
     <textarea class="t-lyrics-ko" placeholder="가사를 입력하면 사이트에 [Lyrics] 버튼이 생깁니다">${esc(t.lyrics?.ko || "")}</textarea>
     <label>가사 — English (선택)</label>
     <textarea class="t-lyrics-en">${esc(t.lyrics?.en || "")}</textarea>

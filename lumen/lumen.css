@@ -384,3 +384,46 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 @media (max-width: 720px) and (min-height: 600px) {
   body:has(#dirPanel:not([hidden])) #stage { height: calc(58vh - 168px); height: calc(58dvh - 168px); }
 }
+
+/* ---- 듣는 사람에게 (?song=앨범-번호): 카드 하나로 시작하고, 만드는 도구는 숨긴다 ---- */
+body.listen .co, body:not(.listen) .lo { display: none !important; }
+body.listen #intro .lead, body.listen .slots, body.listen #intro .note, body.listen #palette,
+body.listen #bandBox, body.listen #layersPop .listen, body.listen #gestClear, body.listen #layersPop .fmt, body.listen #dirOpen { display: none !important; }
+body.listen #intro { width: min(440px, calc(100vw - 32px)); text-align: center; }
+body.listen #intro h1 { font-size: 26px; margin-bottom: 18px; }
+body.listen #intro h1 span { font-size: 15px; }
+#lcard { display: grid; justify-items: center; gap: 4px; }
+#lcard img { width: min(240px, 58vw); aspect-ratio: 1; object-fit: cover; border-radius: 12px; margin-bottom: 12px; box-shadow: 0 10px 36px rgba(0, 0, 0, 0.5); background: rgba(255, 255, 255, 0.06); }
+#lcard small { font: 400 13px/1.4 var(--kr); opacity: 0.7; }
+#lcard b { font: 600 19px/1.45 var(--kr); }
+#lcard .lmsg { margin: 6px 0 0; font-size: 13px; opacity: 0.75; }
+#lcard .lmsg:empty { display: none; }
+#lplay, #lpick { margin-top: 14px; padding: 12px 26px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(255, 255, 255, 0.08); cursor: pointer; font: 600 16px var(--kr); }
+#lplay:hover, #lpick:hover { background: rgba(255, 255, 255, 0.14); }
+#lplay .en, #lpick .en { display: inline; margin-left: 6px; }
+#lcard .own { margin-top: 16px; font-size: 12.5px; color: inherit; opacity: 0.55; }
+#lcard .own:hover { opacity: 0.9; }
+body.listen .progress { margin-top: 14px; }
+.tools button:disabled { opacity: 0.35; cursor: default; }
+#nextToast {
+  position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; width: max-content; max-width: calc(100vw - 24px);
+  padding: 9px 10px 9px 16px; border-radius: 999px; background: rgba(8, 8, 12, 0.86); border: 1px solid var(--line); font-size: 13px;
+}
+#nextToast span { display: grid; min-width: 0; }
+#nextToast small { font-size: 11px; opacity: 0.65; }
+#nextToast b { font: 500 14px/1.35 var(--kr); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+#nextToast button { flex: none; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; }
+#nextToast .go { border-color: var(--accent); }
+#nextToast .go i { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.7; margin-left: 4px; }
+#bufStat {
+  position: fixed; left: 50%; top: 18px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px;
+  background: rgba(8, 8, 12, 0.8); border: 1px solid var(--line); font-size: 12.5px; pointer-events: none;
+}
+@media (max-width: 720px) {
+  #nextToast { bottom: 166px; }
+  body.listen .tools { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 480px) {
+  #nextToast [data-n="poster"] { display: none; } /* 제목 자리를 넓게 — 지문 카드는 아래 도구에 있다 */
+  #nextToast b { max-width: 54vw; }
+}
