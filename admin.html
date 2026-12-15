@@ -134,6 +134,7 @@
     .bg-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .bg-drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 8px; }
     details.t-bg { margin-top: 14px; }
+    .t-light { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
     details.t-bg summary { cursor: pointer; font-size: 13px; color: var(--muted); }
     .track-head .no { font-weight: 700; color: var(--accent); }
     .track-head .spacer { flex: 1; }
@@ -717,8 +718,11 @@
         <div id="tracks"></div>
         <div style="margin-top:12px;">
           <button class="btn small" id="btn-add-track">+ 트랙 추가</button>
+          <button class="btn small" id="btn-make-lights" title="음원이 있는 공개 곡 중 빛 파일이 없는 곡의 빛 파일을 이 브라우저에서 만들어 올립니다 (곡당 수십 초)">빠진 빛 파일 만들기</button>
           <button class="btn small hidden" id="btn-migrate-r2" title="Firebase Storage에 있는 이 앨범의 음원을 Cloudflare R2로 복사하고 사이트 주소를 R2로 바꿉니다 (Firebase 파일은 유지)">Firebase 음원 → Cloudflare R2로 복사</button>
         </div>
+        <p class="muted">✦ 빛 파일: 음원을 올리면 이 브라우저가 곡을 미리 들어 둔 분석(빛 파일)을 저절로 만들어 함께 올립니다(곡당 수십 초, PC Chrome·Edge 권장).
+          빛의 악보 [빛으로 보기]가 곡을 바로 열게 해 주며, 없어도 듣는 사람의 기기가 직접 들어서 동작합니다(조금 기다릴 뿐).</p>
         <p class="muted" id="audio-store-note">음원 파일은 Cloudflare R2가 연결되어 있으면 R2에, 아니면 Firebase Storage에 저장됩니다.</p>
       </fieldset>
 
@@ -812,7 +816,7 @@
     </div>
   </div>
 
-  <script type="module" src="admin.js?v=2"></script>
+  <script type="module" src="admin.js?v=3"></script>
   <script type="module" src="admin-characters.js?v=1"></script>
 </body>
 

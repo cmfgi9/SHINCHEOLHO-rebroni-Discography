@@ -44,12 +44,13 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
-    // 빛의 악보 [빛으로 보기] 배경(이미지·영상): Cloudflare R2가 연결되지 않았을 때만 사용. 누구나 읽기, 관리자만 업로드/삭제 (20MB 이하 이미지/영상)
+    // 빛의 악보 [빛으로 보기] 배경(이미지·영상)·빛 파일(.lum): Cloudflare R2가 연결되지 않았을 때만 사용. 누구나 읽기, 관리자만 업로드/삭제 (20MB 이하)
     match /lumen/{fileName} {
       allow read: if true;
       allow create, update: if isAdmin()
         && request.resource.size < 20 * 1024 * 1024
-        && (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('video/.*'));
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('video/.*')
+            || request.resource.contentType == 'application/octet-stream');
       allow delete: if isAdmin();
     }
 
