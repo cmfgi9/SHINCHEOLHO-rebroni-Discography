@@ -22,13 +22,15 @@
     <p>발매곡(음원이 있고 비발매가 아닌 곡)을 미리 들어 둔 분석입니다. 빛의 악보에서 이 곡을 열면 음원을 통째로 받아 듣지 않고 바로 빛으로 보여 줍니다.</p>
     <p>PC의 Chrome·Edge에서 [폴더 고르고 만들기]를 누르고 저장소의 <code>lumen/light</code> 폴더를 고르세요. 새 곡과 음원을 바꾼 곡만 만들어 그 폴더에 쓰고(<code>index.json</code>도 함께), 앨범에서 빠진 곡의 파일은 지웁니다. 다 되면 커밋하면 배포됩니다.
       빛 파일이 없는 곡은 듣는 사람의 기기가 직접 들으니(조금 기다릴 뿐) 서두를 필요는 없습니다.</p>
+    <p>admin에서 음원을 올리면 빛 파일이 저절로 만들어져 Cloudflare R2에 올라갑니다(이 페이지가 필요 없음). 그런 곡은 여기서 건너뜁니다.
+      이 페이지는 그 전에 등록된 곡이나, 분석을 바꿔 저장소의 빛 파일을 모두 다시 만들 때 씁니다.</p>
     <button type="button" id="go">폴더 고르고 만들기</button>
     <label><input type="checkbox" id="all" /> 모두 다시 만들기</label>
     <pre id="log">준비됨</pre>
   </main>
   <script src="../analysis.js?v=6"></script>
   <script src="../form.js?v=1"></script>
-  <script src="../light.js?v=1"></script>
-  <script src="make.js?v=1"></script>
+  <script src="../light.js?v=2"></script>
+  <script src="make.js?v=2"></script>
 </body>
 </html>

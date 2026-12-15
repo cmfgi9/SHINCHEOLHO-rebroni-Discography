@@ -221,21 +221,28 @@
     }
     return openSong({ label: song.title, name: song.title, key: song.id, released: song, lyrics: song.lyrics, autoplay, read: (setP) => fetchSong(song.url, setP), fail: '음원을 받지 못했어요. 연결을 확인하고 다시 골라 주세요 · Could not load this song' });
   }
-  /* 빛 파일(light/{앨범-번호}.lum): 발매곡을 미리 들어 둔 분석. 있으면 음원을 통째로 받아 풀지 않고 받으면서 바로 듣는다.
-   * index.json의 src가 지금 등록된 음원 주소와 같을 때만 쓴다(음원을 새로 올리면 주소의 ?v=가 바뀐다) */
+  /* 빛 파일: 발매곡을 미리 들어 둔 분석. 있으면 음원을 통째로 받아 풀지 않고 받으면서 바로 듣는다.
+   * ① admin이 음원을 올릴 때 만든 것(song.light, R2) → ② 저장소 light/{앨범-번호}.lum(index.json).
+   * 둘 다 지금 등록된 음원 주소로 만든 것일 때만 쓴다(음원을 새로 올리면 주소의 ?v=가 바뀐다). 못 받거나 안 맞으면 다음 것 → 없으면 기기에서 듣는다 */
   let lightIdx = null;
   const lightIndex = () => lightIdx || (lightIdx = fetch('light/index.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
-  async function fetchLight(song) {
-    if (typeof DecompressionStream !== 'function' || !song.src) return null;
-    const e = (await lightIndex())[song.id];
-    if (!e || e.src !== song.src) return null;
+  async function readLight(song, url, d) {
     try {
-      const r = await fetch(`light/${song.id}.lum?v=${e.v}`);
+      const r = await fetch(url);
       if (!r.ok) return null;
       const raw = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
       const A = MV.unpackLight(raw);
-      return Math.abs(A.duration - e.d) < 0.01 ? A : null;
-    } catch (err) { console.warn('[lumen] 빛 파일', song.id, err); return null; }
+      return A.src === song.src && Math.abs(A.duration - d) < 0.01 ? A : null;
+    } catch (err) { console.warn('[lumen] 빛 파일', song.id, url, err); return null; }
+  }
+  async function fetchLight(song) {
+    if (typeof DecompressionStream !== 'function' || !song.src) return null;
+    if (song.light) {
+      const A = await readLight(song, song.light.url, song.light.d);
+      if (A) return A;
+    }
+    const e = (await lightIndex())[song.id];
+    return e && e.src === song.src ? readLight(song, `light/${song.id}.lum?v=${e.v}`, e.d) : null;
   }
   if (LISTEN) lightIndex(); // 곡 목록을 읽는 동안 미리
   // 받으면서 들어도 옮긴 자리가 정확한 형식만 (mp3는 브라우저가 자리를 어림해 그림과 어긋난다)

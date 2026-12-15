@@ -2,6 +2,7 @@
  * 사이트 앨범(../data-service.js: Firestore → albums.json)에서 음원이 등록된 공개 곡만 보여 준다(비발매 표시 곡 제외).
  * 목록은 처음 필요할 때 한 번만 읽는다(창을 열 때, 또는 주소의 ?song=으로 곡을 찾을 때). 고른 곡을 여는 일(빛 파일·음원·가사·커버)은 app.js의 openSong()이 한다.
  * onPick({ id, title, album, url, src, cover, bg, lyrics }) — id는 "앨범-곡 번호"(예: ep2-1), 곡별 기억·빛 파일·주소의 키로 쓰인다.
+ * light = admin이 음원과 함께 만든 빛 파일 { url, d } — 지금 음원(audioUrl)으로 만든 것일 때만, 아니면 null(→ 저장소 light/index.json)
  * bg = admin에 등록한 [빛으로 보기] 배경 [{ url, kind: 'image'|'video' }] — 곡 것(tracks[].lumenBg)이 있으면 그것, 없으면 앨범 것(lumenBg), 둘 다 없으면 [] → 앨범 커버 */
 (function () {
   'use strict';
@@ -68,6 +69,7 @@
           src: t.audioUrl, // 등록된 주소 그대로 — 빛 파일이 이 음원의 것인지 견준다
           cover: a.cover ? new URL(a.cover, ROOT).href : '',
           bg: bgList(t.lumenBg).length ? bgList(t.lumenBg) : albumBg,
+          light: t.light && t.light.url && t.light.src === t.audioUrl ? { url: new URL(t.light.url, ROOT).href, d: t.light.d } : null,
           lyrics: (t.lyrics && (t.lyrics.ko || t.lyrics.en)) || '',
         }));
         if (songs.length) albums.push({ id: a.id, title: a.title || a.id, cover: songs[0].cover, year: String(a.release || '').slice(0, 4), songs });

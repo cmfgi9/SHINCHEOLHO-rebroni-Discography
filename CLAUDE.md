@@ -39,9 +39,9 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 2단계: Suno 스템 한꺼번에 불러오기, BPM·마디 격자·구간 표시(구간 반복·복제·삭제), 마이크 녹음(카운트인·메트로놈·지연 보정·테이크), 트랙 출처(AI/AI+편집/내 녹음), 덕킹. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
 | `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버·빛으로 보기 배경(앨범 기본·곡별), 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js` |
 | `/api/tracks` | `audioUrl` 있는 곡 목록 JSON (CORS `*`, 외부 게임 등에서 사용) | `functions/api/tracks.js` |
-| `/api/media` | R2 음원·빛으로 보기 배경 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
+| `/api/media` | R2 음원·빛으로 보기 배경·빛 파일 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
 | `/api/counsel` | 마음 문답 AI(Claude API). `POST {text, mood}` → `{empathy, insight, practice, cardIds, mood, crisis}`, `GET`은 AI 연결 여부. 키 없으면 503 → 화면이 키워드 매칭으로 대체 | `functions/api/counsel.js` |
-| `/media/*` | R2 음원·배경 제공 (`tracks/`, `meditate/`, `lumen/`만, Range·CORS `*`) | `functions/media/[[path]].js` |
+| `/media/*` | R2 음원·배경·빛 파일 제공 (`tracks/`, `meditate/`, `lumen/`만, Range·CORS `*`) | `functions/media/[[path]].js` |
 
 공용 모듈:
 - `site-nav.js` + `site.css` — 공통 상단 메뉴(Music·Healing·Studio·Story)와 푸터(SNS·QR·개인정보). `<div id="rb-header">`, `<div id="rb-footer">` 자리에 그리고,
@@ -177,12 +177,17 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
   **발매곡 배경**(`loadReleaseBg`): admin에 등록한 [빛으로 보기] 배경 `song.bg`(곡 `tracks[].lumenBg` → 앨범 `lumenBg`)가 있으면 그것(주소 그대로 CORS로 — 영상은 받으면서 재생), 없거나 하나도 못 읽으면 앨범 커버(`fetch`로 받아 파일로).
   둘 다 `st.bgFrom = 'cover'`(발매곡 배경), 지금 보이는 것과 같은 배경(`st.bgKey`, 같은 앨범의 다음 곡 등)이면 다시 받지 않는다. 배경을 직접 골랐으면(`user`) 그대로 두고, 창의 '이 곡의 배경 쓰기'를 켤 때만 바꾼다. 내 파일을 열면 발매곡 배경은 지운다.
   admin 쪽(`makeBgEditor`): 이미지는 1920px WebP로 줄이고 영상(MP4·WebM, 20MB)은 그대로 R2 `lumen/{앨범ID}-{무작위}.{확장자}`(R2가 없으면 Storage `lumen/`)에. 개수 제한은 빛의 악보와 같다(10개, 영상 3개). 뺀 파일은 [저장] 후, 저장 전 [취소]하면 올린 파일을 지운다.
-  **빛 파일** `lumen/light/{앨범-번호}.lum`(+ `index.json` = `{id: {src, v, d}}`): 발매곡을 미리 들어 둔 분석(`MV.packLight`/`MV.unpackLight`, 강약 격자는 8비트·멜로디는 1/100반음·크로마 63단계, gzip 한 곡 약 105KB).
-  **`index.json`의 `src`가 지금 등록된 `audioUrl`과 같을 때만 쓴다**(음원을 바꾸면 주소의 `?v=`가 바뀌어 저절로 예전 방식). 없거나 안 맞으면 예전처럼 기기에서 통째로 듣는다 — 빛 파일은 기다림을 줄일 뿐 없어도 된다.
+  **빛 파일**: 발매곡을 미리 들어 둔 분석(`MV.packLight`/`MV.unpackLight`, 강약 격자는 8비트·멜로디는 1/100반음·크로마 63단계, gzip 한 곡 약 105KB). `fetchLight`가 찾는 순서:
+  ① 트랙의 `light{url, path, src, d}`(admin이 음원을 올릴 때 만들어 R2 `lumen/{앨범ID}-light-{무작위}.lum`에 둔 것, `songs.js`가 `song.light`로) → ② 저장소 `lumen/light/{앨범-번호}.lum`(+ `index.json` = `{id: {src, v, d}}`).
+  **둘 다 `src`가 지금 등록된 `audioUrl`과 같을 때만 쓴다**(음원을 바꾸면 주소의 `?v=`가 바뀌어 저절로 다음 것 → 예전 방식). 파일 머리의 `src`·길이도 맞아야 한다. 없거나 안 맞으면 예전처럼 기기에서 통째로 듣는다 — 빛 파일은 기다림을 줄일 뿐 없어도 된다.
   빛 파일로 연 곡은 `player.stream(url, dur)`(`<audio>`로 받으면서 재생, `time()`은 `currentTime`을 화면 시계로 이어 씀)이고 `A.light`가 true(그림에 쓰는 값만, `flux`·`cent`·`core` 없음).
   듣기 고치기·보컬 파일·스템처럼 원곡 전체 분석이 필요할 때 `ensureFull()`이 원곡을 받아 듣고, 같은 자리에서 풀어 둔 소리(AudioBuffer)로 갈아탄다. 박을 손으로 고쳐 둔 곡(`rebroni-lumen-beats`)은 처음부터 예전 방식.
-  **만들기**: 새 발매곡·음원을 바꾼 곡이 생기면 PC Chrome·Edge에서 `/lumen/light/make.html` → [폴더 고르고 만들기]로 저장소의 `lumen/light`를 고른다(바뀐 곡만 만들고, 앨범에서 빠진 곡 파일은 지움) → 커밋. 듣는 사람과 같은 브라우저 분석 경로(`decodeAudioData` 48kHz → `MV.analyze`)다.
-  분석(`analysis.js`·`form.js`)을 바꿔 그림이 달라지면 [모두 다시 만들기]로 전부 새로 만들고, 빛 파일 형식을 바꾸면 `light.js`의 `v`를 올린다(예전 파일은 읽지 않음).
+  **만들기**는 둘 다 `MV.buildLight(bytes, meta)`(`light.js` — 듣는 사람과 같은 길: `decodeAudioData` 48kHz → `MV.analyze` → `packLight` → gzip, 지문 `MV.lightHash`).
+  - **admin(기본)**: 트랙 음원을 올리거나 주소를 바꾸면 `makeLight(div, bytes)`가 `lumen/analysis.js`·`form.js`·`light.js`를 필요할 때만 불러 올린 파일 그대로 듣고 R2에 올린다(한 번에 한 곡, 진행은 음원 칸 아래 `.t-light`). [저장]은 만드는 중이면 기다린다.
+    음원이 바뀌어 쓰지 않게 된 빛 파일은 [저장] 때, 저장 전 [취소]·다른 앨범 열기(`editSession`)면 그사이 올린 것을 지운다(배경과 같은 `removedLumenPaths`·`uploadedLumenPaths`). [빠진 빛 파일 만들기] = R2·저장소 둘 다 없는 공개 곡만. Firebase → R2 복사도 새 주소로 다시 만든다.
+  - **저장소(`/lumen/light/make.html`)**: admin 이전에 등록된 곡용. PC Chrome·Edge에서 [폴더 고르고 만들기]로 저장소의 `lumen/light`를 고른다(바뀐 곡만, 트랙에 R2 빛 파일이 있는 곡은 건너뜀, 앨범에서 빠진 곡 파일은 지움) → 커밋.
+  분석(`analysis.js`·`form.js`)을 바꿔 그림이 달라지면 make.html [모두 다시 만들기] + admin 트랙의 [다시 만들기]로 새로 만들고, 빛 파일 형식을 바꾸면 `light.js`의 `v`를 올린다(예전 파일은 읽지 않음).
+  admin의 `LIGHT_SCRIPTS`(`?v=`)는 `lumen/index.html`의 같은 파일 숫자와 맞춘다.
   **듣는 사람 화면**(`?song=앨범-번호`, `body.listen`): 곡 카드(`#lcard`) → 저절로 재생(막히면 [빛으로 듣기] 한 번). 만드는 도구는 `.co`(듣는 사람에게 숨김), 듣는 사람 버튼은 `.lo`(다른 곡·다음 곡·공유). 창 가득(비율 자동이면 `setAspect(0)`), 빛의 연출가 기본 켜짐,
   장면 기억은 따로 `rebroni-lumen-listen`. 곡이 끝나면 같은 앨범 다음 곡을 8초 뒤 이어 틂(`#nextToast`, 마지막 곡이면 지문 카드). 공유는 `navigator.share` → 주소 복사. Media Session(잠금 화면 재생·멈춤·이전·다음), 재생 중 화면 꺼짐 방지(Wake Lock).
   `/music/` 곡 줄의 [빛으로 보기](루트 `app.js`, `audioUrl` 있는 곡만)가 이 주소로, 카드의 [앨범으로]는 `../music/#앨범-번호`로 돌아간다.
@@ -343,11 +348,11 @@ python -m http.server 8000
 | `characters/{id}` | 캐릭터: `name, nameEn, guide, featured, published, order, focal, description(En), albumIds[], images[]` (id는 영문 소문자·숫자·`-`) | `published`만 공개 / 관리자 |
 | `meditate/{autoId}` | 명상 콘텐츠: `kind(guided\|stem), title, titleEn, description, url, path, role, set, duration, order, published, …` | `published`만 공개 / 관리자 |
 | Storage `tracks/`, `journal/`, `meditate/`, `characters/`, `lumen/`, 커버 | 음원, 노트 첨부(사진·음원 스케치), 명상 콘텐츠·빛으로 보기 배경(R2 미연결 시), 캐릭터 이미지(10MB 이하 image/*), 커버 이미지 | 공개 / 관리자 |
-| R2 `tracks/`, `meditate/`, `lumen/` | R2 연결 시 음원·빛으로 보기 배경 저장소. `audioPath`/`path`가 `r2:`로 시작 | 공개(`/media/`) / 관리자(`/api/media`) |
+| R2 `tracks/`, `meditate/`, `lumen/` | R2 연결 시 음원·빛으로 보기 배경·빛 파일(`.lum`) 저장소. `audioPath`/`path`가 `r2:`로 시작 | 공개(`/media/`) / 관리자(`/api/media`) |
 
 - `notes`, `videos`, `meditate`, `characters`는 공개 페이지에서 **반드시 `where('published', '==', true)`로 조회**해야 보안 규칙을 통과한다.
 - 앨범 ID 규칙: 정규 `a1`…`a9`, EP `ep1`. 정렬은 `order`(숫자) 우선, 없으면 `release` 내림차순.
-- `tracks[]`: `no, title, isrc, links{spotify, apple, youtube}, lyrics{ko,en}, audioUrl, audioPath, unlisted, lumenBg`(곡별 빛으로 보기 배경, 앨범 것보다 먼저). 가사는 글이나 LRC(시각 포함) — LRC면 빛의 악보가 그 시각으로 맞추고 `/music/` 가사 창은 글만 보여 준다.
+- `tracks[]`: `no, title, isrc, links{spotify, apple, youtube}, lyrics{ko,en}, audioUrl, audioPath, unlisted, lumenBg`(곡별 빛으로 보기 배경, 앨범 것보다 먼저), `light{url, path, src, d}`(빛 파일 — admin이 음원을 올릴 때 저절로, `src` = 만든 음원 주소). 가사는 글이나 LRC(시각 포함) — LRC면 빛의 악보가 그 시각으로 맞추고 `/music/` 가사 창은 글만 보여 준다.
   `unlisted: true` 곡은 공개 목록에 노출하지 않음. 음원 포맷: mp3·wav·opus·ogg·m4a·aac (20MB 이하).
 - 트랙 제목 형식 (한 문자열에 한/영 병기):
   - **2집 이후 기본: `"English (한국어)"`** — 예: `Warm Breath (따스한숨결)`

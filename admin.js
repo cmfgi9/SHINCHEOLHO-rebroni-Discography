@@ -131,9 +131,10 @@ async function storageLabel() {
 // 목록에서 뺀 파일은 [저장]한 뒤에 지우고, 저장하지 않고 [취소]하면 이번에 올린 파일을 지운다.
 const BG_MAX = 10, BG_MAX_VIDEO = 3, BG_VIDEO_MB = 20, BG_IMAGE_PX = 1920;
 const BG_VIDEO_TYPES = { mp4: "video/mp4", webm: "video/webm" };
-const removedBgPaths = new Set();  // 목록에서 뺀 파일 → [저장] 후 삭제
-const uploadedBgPaths = new Set(); // 이번 편집에서 올리고 아직 저장하지 않은 파일
-let bgUpload = uploadAudioFile;    // 로컬 시험(window.__admin)에서만 바꿔 끼운다
+// 아래 두 목록은 빛 파일(lumen/…-light-….lum)도 함께 쓴다
+const removedLumenPaths = new Set();  // 목록에서 뺀 파일·쓰지 않게 된 빛 파일 → [저장] 후 삭제
+const uploadedLumenPaths = new Set(); // 이번 편집에서 올리고 아직 저장하지 않은 파일
+let mediaUpload = uploadAudioFile;    // 음원·배경·빛 파일 올리기 — 로컬 시험(window.__admin)에서만 바꿔 끼운다
 const bgPathsOf = list => (list || []).map(b => b.path).filter(Boolean);
 
 async function shrinkImage(file, max) {
@@ -194,7 +195,7 @@ function makeBgEditor(box, onChange) {
         if (!a) return;
         e.preventDefault();
         if (a === "del") {
-          if (b.path) removedBgPaths.add(b.path);
+          if (b.path) removedLumenPaths.add(b.path);
           list.splice(i, 1);
           say("뺐습니다 — [저장]하면 파일도 지웁니다.");
         } else {
@@ -242,8 +243,8 @@ function makeBgEditor(box, onChange) {
         const fext = { "video/mp4": "mp4", "video/webm": "webm", "image/webp": "webp" }[type] || "jpg";
         say(`${n} 올리는 중… (${await storageLabel()})`);
         const rand = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const { url, path } = await bgUpload(`lumen/${albumId}-${rand}.${fext}`, blob, type);
-        uploadedBgPaths.add(path);
+        const { url, path } = await mediaUpload(`lumen/${albumId}-${rand}.${fext}`, blob, type);
+        uploadedLumenPaths.add(path);
         list.push({ url, path, kind: video ? "video" : "image" });
         done++;
         changed();
@@ -293,16 +294,158 @@ function makeBgEditor(box, onChange) {
 
 const albumBg = makeBgEditor($("album-bg"));
 
-// [취소]·앨범 삭제 때: 이번 편집에서 올리고 저장하지 않은 배경 파일을 지운다
+// ---------- 빛 파일 (빛의 악보가 발매곡을 바로 여는, 미리 들어 둔 분석) ----------
+// 음원을 올리면(주소를 바꾸면) 이 브라우저에서 듣는 사람과 같은 길(lumen/light.js MV.buildLight: 48kHz 풀기 → 분석)로 만들어
+// R2 lumen/{앨범ID}-light-{무작위}.lum에 올리고 트랙에 light = { url, path, src(만든 음원 주소), d(길이 초) }로 적는다.
+// 빛의 악보는 src가 지금 audioUrl과 같을 때만 쓴다. 음원이 바뀌어 쓰지 않게 된 빛 파일은 [저장] 때 지운다.
+// 예전에 등록된 곡은 저장소 lumen/light/(make.html)에 있을 수 있다 — '저장소에 있음'으로 보여 주고 새로 만들지 않는다.
+const LIGHT_SCRIPTS = ["lumen/analysis.js?v=6", "lumen/form.js?v=1", "lumen/light.js?v=2"];
+let lightTools = null;
+function loadLightTools() {
+  if (!lightTools) {
+    lightTools = (async () => {
+      for (const src of LIGHT_SCRIPTS) {
+        await new Promise((res, rej) => {
+          const el = document.createElement("script");
+          el.src = src;
+          el.onload = res;
+          el.onerror = () => rej(new Error("빛 파일 도구를 불러오지 못했습니다"));
+          document.head.append(el);
+        });
+      }
+      if (!window.MV?.buildLight || typeof CompressionStream !== "function") throw new Error("이 브라우저에서는 만들 수 없습니다 (PC Chrome·Edge에서 해 주세요)");
+      return window.MV;
+    })();
+    lightTools.catch(() => { lightTools = null; });
+  }
+  return lightTools;
+}
+let repoLightIdx = null;
+const repoLightIndex = () => repoLightIdx ||
+  (repoLightIdx = fetch("lumen/light/index.json", { cache: "no-cache" }).then(r => (r.ok ? r.json() : {})).catch(() => ({})));
+let lightQueue = Promise.resolve(); // 한 번에 한 곡씩 (분석이 무겁다)
+const lightJobs = new Set();        // 만드는 중·기다리는 중 — [저장]은 끝나기를 기다린다
+let editSession = 0;                // 다른 앨범을 열거나 [취소]하면 바뀐다 — 늦게 끝난 빛 파일을 버리게
+const audioOf = div => div.querySelector(".t-audio-url").value.trim();
+const lightOk = div => !!(div._light && div._light.url && audioOf(div) && div._light.src === audioOf(div));
+const trackId = div => `${$("f-id").value.trim()}-${[...$("tracks").children].indexOf(div) + 1}`;
+
+// 곡 줄의 빛 파일 상태. msg를 주면 그 글을 (만드는 중)
+async function showLight(div, msg) {
+  const box = div.querySelector(".t-light"), say = div.querySelector(".t-light-status"), btn = div.querySelector(".t-light-make");
+  const src = audioOf(div);
+  box.classList.toggle("hidden", !src);
+  if (!src) return;
+  if (msg != null) {
+    say.textContent = msg;
+    btn.classList.add("hidden");
+    return;
+  }
+  if (div._lightJob) return;
+  btn.classList.remove("hidden");
+  if (div._lightErr) {
+    say.textContent = `빛 파일을 만들지 못했습니다: ${div._lightErr}`;
+    btn.textContent = "다시 해 보기";
+  } else if (lightOk(div)) {
+    say.textContent = `✦ 빛 파일 있음 (${fmtSec(div._light.d)}${div._lightNote ? " · " + div._lightNote : ""}) — 빛의 악보가 이 곡을 바로 엽니다`;
+    btn.textContent = "다시 만들기";
+  } else {
+    const e = (await repoLightIndex())[trackId(div)];
+    if (audioOf(div) !== src || div._lightJob) return; // 그사이 바뀜
+    if (e && e.src === src) {
+      say.textContent = `✦ 빛 파일 있음 (저장소 lumen/light · ${fmtSec(e.d)})`;
+      btn.textContent = "R2에 새로 만들기";
+    } else {
+      say.textContent = "빛 파일 없음 — 빛의 악보에서 열 때 듣는 사람의 기기가 곡을 직접 들어 조금 기다립니다";
+      btn.textContent = "빛 파일 만들기";
+    }
+  }
+}
+
+// 곡 하나의 빛 파일을 만든다. bytes = 방금 올린 음원 파일(ArrayBuffer), 없으면 주소에서 받는다
+function makeLight(div, bytes) {
+  if (div._lightJob) return div._lightJob;
+  const src = audioOf(div), albumId = $("f-id").value.trim(), session = editSession;
+  if (!src) return Promise.resolve();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(albumId)) {
+    showLight(div, "빛 파일: 앨범 ID(영문·숫자로 시작)를 먼저 입력하세요.");
+    return Promise.resolve();
+  }
+  const gone = () => session !== editSession || !div.isConnected || audioOf(div) !== src; // 앨범을 닫았거나 곡을 지웠거나 음원이 또 바뀜
+  div._lightErr = "";
+  showLight(div, "빛 파일: 차례를 기다리는 중…");
+  const job = (lightQueue = lightQueue.then(async () => {
+    try {
+      if (gone()) return;
+      showLight(div, "빛 파일: 분석 도구를 여는 중…");
+      const MV = await loadLightTools();
+      if (!bytes) {
+        showLight(div, "빛 파일: 음원을 받는 중…");
+        const r = await fetch(src);
+        if (!r.ok) throw new Error(`음원을 받지 못했습니다 (HTTP ${r.status})`);
+        bytes = await r.arrayBuffer();
+      }
+      if (gone()) return;
+      const meta = { id: trackId(div), src, title: div.querySelector(".t-title").value.trim() };
+      const t0 = performance.now();
+      const { gz, A, d } = await MV.buildLight(bytes, meta, p => showLight(div, `빛 파일: 곡을 듣는 중… ${Math.round(p * 100)}%`));
+      bytes = null;
+      if (gone()) return;
+      showLight(div, `빛 파일: 올리는 중… (${await storageLabel()})`);
+      const rand = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const { url, path } = await mediaUpload(`lumen/${albumId}-light-${rand}.lum`, new Blob([gz], { type: "application/octet-stream" }), "application/octet-stream");
+      if (gone()) { // 올리는 사이에 앨범을 닫았거나 음원이 바뀌었다 — 쓰지 않을 파일
+        if (session === editSession) uploadedLumenPaths.add(path);
+        else deleteAudioFile(path).catch(err => console.warn("빛 파일 삭제 실패:", path, err));
+        return;
+      }
+      uploadedLumenPaths.add(path);
+      if (div._light?.path) removedLumenPaths.add(div._light.path);
+      div._light = { url, path, src, d };
+      div._lightNote = `${Math.round(gz.length / 1024)}KB · ${Math.round(A.bpm)} BPM · 구간 ${A.sections.length} · ${((performance.now() - t0) / 1000).toFixed(0)}초 걸림`;
+      setStatus("edit-status", "빛 파일을 만들었습니다. [저장]을 눌러야 반영됩니다.", "ok");
+    } catch (err) {
+      console.warn("빛 파일 만들기 실패:", src, err);
+      if (!gone()) div._lightErr = err.message;
+    }
+  }));
+  div._lightJob = job;
+  lightJobs.add(job);
+  job.then(() => {
+    div._lightJob = null;
+    lightJobs.delete(job);
+    // 만드는 사이에 음원이 또 바뀌었으면 새 음원으로 다시 (그사이 [저장]을 눌렀어도 이것까지 기다린다)
+    if (session === editSession && div.isConnected && audioOf(div) && audioOf(div) !== src && !lightOk(div)) makeLight(div);
+    else showLight(div);
+  });
+  return job;
+}
+
+// [빠진 빛 파일 만들기]: 음원이 있고 공개인 곡 중 빛 파일이 없는 곡(R2·저장소 모두)만, 차례로
+async function makeMissingLights(all) {
+  const idx = await repoLightIndex();
+  const rows = [...$("tracks").children].filter(div => audioOf(div) && !div.querySelector(".t-unlisted").checked
+    && (all || (!lightOk(div) && idx[trackId(div)]?.src !== audioOf(div))));
+  if (!rows.length) {
+    setStatus("edit-status", "음원이 있는 곡마다 빛 파일이 이미 있습니다.", "ok");
+    return;
+  }
+  setStatus("edit-status", `빛 파일 ${rows.length}곡을 차례로 만듭니다 — 곡당 수십 초, 끝나면 [저장]하세요.`);
+  await Promise.all(rows.map(div => makeLight(div)));
+  const failed = rows.filter(div => div._lightErr).length;
+  setStatus("edit-status", `빛 파일 ${rows.length - failed}곡 만듦${failed ? ` · ${failed}곡 실패` : ""}. [저장]을 눌러야 반영됩니다.`, failed ? "err" : "ok");
+}
+
+// [취소]·앨범 삭제 때: 이번 편집에서 올리고 저장하지 않은 배경·빛 파일을 지운다
 async function discardBgUploads() {
-  for (const path of uploadedBgPaths) {
+  for (const path of uploadedLumenPaths) {
     try {
       await deleteAudioFile(path);
     } catch (err) {
       console.warn("올린 배경 삭제 실패:", path, err);
     }
   }
-  uploadedBgPaths.clear();
+  uploadedLumenPaths.clear();
 }
 
 // ---------- 인증 ----------
@@ -419,9 +562,14 @@ $("btn-import").addEventListener("click", async () => {
 // ---------- 편집 폼 ----------
 $("btn-new").addEventListener("click", () => openEdit(null));
 $("btn-cancel").addEventListener("click", async () => {
+  editSession++;
   showHome();
   await discardBgUploads();
   await refreshList();
+});
+$("btn-make-lights").addEventListener("click", e => {
+  e.preventDefault();
+  makeMissingLights(false);
 });
 $("btn-add-track").addEventListener("click", e => {
   e.preventDefault();
@@ -432,8 +580,9 @@ $("btn-add-track").addEventListener("click", e => {
 function openEdit(albumId) {
   editingId = albumId;
   replacedAudioPaths.clear();
-  removedBgPaths.clear();
-  uploadedBgPaths.clear();
+  removedLumenPaths.clear();
+  uploadedLumenPaths.clear();
+  editSession++;
   $("edit-title").textContent = albumId ? `앨범 편집 — ${albumId}` : "새 앨범 추가";
   $("btn-delete").classList.toggle("hidden", !albumId);
   $("f-id").disabled = !!albumId;
@@ -490,6 +639,7 @@ $("btn-migrate-r2").addEventListener("click", async e => {
       pathEl.value = path;
       st.textContent = "R2로 이전 완료";
       done++;
+      makeLight(row, await blob.arrayBuffer()); // 주소가 바뀌었으니 빛 파일도 새로
     } catch (err) {
       st.textContent = "이전 실패: " + err.message;
       failed++;
@@ -581,6 +731,10 @@ function addTrackRow(t = {}) {
     </div>
     <input type="url" class="t-audio-url" placeholder="업로드하면 자동 입력 · R2에 직접 올린 파일은 주소(https://music.rebroni.com/media/…)를 붙여넣기" value="${escAttr(t.audioUrl || "")}">
     <input type="hidden" class="t-audio-path" value="${escAttr(t.audioPath || "")}">
+    <div class="t-light hidden">
+      <span class="muted t-light-status"></span>
+      <button class="btn small t-light-make hidden">빛 파일 만들기</button>
+    </div>
     <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
       <input type="checkbox" class="t-unlisted" style="width:auto;" ${t.unlisted ? "checked" : ""}>
       비발매 (게임/비공개용) — 사이트 공개 목록에 노출하지 않음
@@ -593,6 +747,11 @@ function addTrackRow(t = {}) {
   const bgCount = div.querySelector(".t-bg-count");
   div._bg = makeBgEditor(div.querySelector(".t-bg-box"), n => { bgCount.textContent = n ? `— ${n}개` : ""; });
   div._bg.set(t.lumenBg);
+  div._light = t.light && t.light.url ? { url: t.light.url, path: t.light.path || "", src: t.light.src || "", d: t.light.d || 0 } : null;
+  div.querySelector(".t-light-make").addEventListener("click", e => {
+    e.preventDefault();
+    makeLight(div);
+  });
   div.querySelector(".t-del").addEventListener("click", async e => {
     e.preventDefault();
     const audioPath = div.querySelector(".t-audio-path").value.trim();
@@ -605,7 +764,8 @@ function addTrackRow(t = {}) {
         return;
       }
     }
-    div._bg.paths().forEach(path => removedBgPaths.add(path)); // 곡과 함께 뺀 배경은 [저장] 후 삭제
+    div._bg.paths().forEach(path => removedLumenPaths.add(path)); // 곡과 함께 뺀 배경·빛 파일은 [저장] 후 삭제
+    if (div._light?.path) removedLumenPaths.add(div._light.path);
     div.remove();
     renumberTracks();
   });
@@ -652,14 +812,15 @@ function addTrackRow(t = {}) {
 
     try {
       audioStatus.textContent = `업로드 중… (${await storageLabel()})`;
-      const { url, path } = await uploadAudioFile(`tracks/${slug}.${ext}`, file, AUDIO_TYPES[ext]);
+      const { url, path } = await mediaUpload(`tracks/${slug}.${ext}`, file, AUDIO_TYPES[ext]);
       const oldPath = audioPathEl.value.trim();
       retireAudioPath(oldPath, path);
       audioUrlEl.value = url;
       audioPathEl.value = path;
       syncAudioButtons();
       audioStatus.textContent = `업로드 완료 (${Math.round(file.size / 1024)}KB · ${await storageLabel()})`;
-      setStatus("edit-status", "음원 업로드 완료. [저장]을 눌러야 앨범에 반영됩니다.", "ok");
+      setStatus("edit-status", "음원 업로드 완료. 빛 파일을 만드는 중입니다 — 끝나면 [저장]하세요.", "ok");
+      makeLight(div, await file.arrayBuffer()); // 새 음원의 빛 파일 (올린 파일을 그대로 듣는다)
     } catch (err) {
       audioStatus.textContent = "";
       setStatus("edit-status", "음원 업로드 실패: " + err.message, "err");
@@ -677,6 +838,8 @@ function addTrackRow(t = {}) {
     audioStatus.textContent = retired
       ? "주소 변경됨 — [저장]하면 기존 음원 파일은 삭제됩니다."
       : "주소 변경됨 — [저장]을 눌러야 반영됩니다.";
+    if (url) makeLight(div); // 새 음원의 빛 파일 (주소에서 받아 듣는다)
+    else showLight(div);
   });
 
   btnCopy.addEventListener("click", async e => {
@@ -699,6 +862,7 @@ function addTrackRow(t = {}) {
       audioPathEl.value = "";
       syncAudioButtons();
       audioStatus.textContent = path ? "음원 삭제 완료." : "URL을 제거했습니다.";
+      showLight(div);
       setStatus("edit-status", "음원 삭제 완료. [저장]을 눌러야 앨범에 반영됩니다.", "ok");
     } catch (err) {
       setStatus("edit-status", "음원 삭제 실패: " + err.message, "err");
@@ -717,6 +881,7 @@ function addTrackRow(t = {}) {
     renumberTracks();
   });
   $("tracks").appendChild(div);
+  showLight(div);
 }
 
 function renumberTracks() {
@@ -759,6 +924,7 @@ function collectForm() {
     if (el.querySelector(".t-unlisted").checked) t.unlisted = true;
     const bg = el._bg.get();
     if (bg.length) t.lumenBg = bg;
+    if (lightOk(el)) t.light = { ...el._light };
     return t;
   }).filter(t => t.title);
 
@@ -806,6 +972,13 @@ function collectForm() {
 $("btn-save").addEventListener("click", async () => {
   const btn = $("btn-save");
   try {
+    if (lightJobs.size) {
+      btn.disabled = true;
+      setStatus("edit-status", "빛 파일을 만드는 중이라 끝나면 저장합니다…");
+      while (lightJobs.size) await Promise.allSettled([...lightJobs]);
+    }
+    // 음원이 바뀌었거나 빠져 쓰지 않게 된 빛 파일 → 저장 후 삭제 (같은 파일을 아직 쓰면 남는다)
+    for (const div of $("tracks").children) if (div._light?.path && !lightOk(div)) removedLumenPaths.add(div._light.path);
     const { id, data } = collectForm();
     if (!editingId) {
       const dup = await getDoc(doc(db, "albums", id));
@@ -825,9 +998,9 @@ $("btn-save").addEventListener("click", async () => {
       }
     }
     replacedAudioPaths.clear();
-    // 빛으로 보기 배경: 목록에서 뺀 파일과 저장에 들지 않은 업로드(제목 없는 곡 등)를 정리
-    const bgInUse = new Set([...bgPathsOf(data.lumenBg), ...data.tracks.flatMap(t => bgPathsOf(t.lumenBg))]);
-    for (const path of new Set([...removedBgPaths, ...uploadedBgPaths])) {
+    // 빛으로 보기 배경·빛 파일: 목록에서 뺀 파일과 저장에 들지 않은 업로드(제목 없는 곡 등)를 정리
+    const bgInUse = new Set([...bgPathsOf(data.lumenBg), ...data.tracks.flatMap(t => [...bgPathsOf(t.lumenBg), t.light?.path].filter(Boolean))]);
+    for (const path of new Set([...removedLumenPaths, ...uploadedLumenPaths])) {
       if (bgInUse.has(path)) continue;
       try {
         await deleteAudioFile(path);
@@ -835,8 +1008,8 @@ $("btn-save").addEventListener("click", async () => {
         console.warn("배경 파일 삭제 실패:", path, err);
       }
     }
-    removedBgPaths.clear();
-    uploadedBgPaths.clear();
+    removedLumenPaths.clear();
+    uploadedLumenPaths.clear();
     setStatus("edit-status", "저장 완료. 사이트에 바로 반영됩니다.", "ok");
     editingId = id;
     $("f-id").disabled = true;
@@ -865,7 +1038,7 @@ $("btn-delete").addEventListener("click", async () => {
           console.warn("음원 삭제 실패:", t.audioPath, err);
         }
       }
-      for (const path of [...bgPathsOf(snap.data().lumenBg), ...tracks.flatMap(t => bgPathsOf(t.lumenBg))]) {
+      for (const path of [...bgPathsOf(snap.data().lumenBg), ...tracks.flatMap(t => [...bgPathsOf(t.lumenBg), t.light?.path].filter(Boolean))]) {
         try {
           await deleteAudioFile(path);
         } catch (err) {
@@ -1942,5 +2115,5 @@ function escAttr(s) { return esc(s); }
 
 // 로컬 시험용(localhost에서만): 저장하지 않고 폼 채우기·읽기, 배경 업로드를 가짜로 바꿔 끼우기
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-  window.__admin = { fillForm, collectForm, addTrackRow, shrinkImage, setBgUpload: fn => { bgUpload = fn; } };
+  window.__admin = { fillForm, collectForm, addTrackRow, shrinkImage, makeLight, makeMissingLights, lightJobs, setUpload: fn => { mediaUpload = fn; } };
 }

@@ -1,6 +1,7 @@
-/* Lumen Score — 빛 파일: 발매곡을 미리 들어 둔 분석 (lumen/light/{앨범-번호}.lum)
+/* Lumen Score — 빛 파일: 발매곡을 미리 들어 둔 분석
  * 듣는 사람이 곡을 열 때 음원을 통째로 받아 듣지 않고, 이 작은 파일로 바로 그림을 그린다.
- * 만들기는 lumen/light/make.mjs(Node), 읽기는 브라우저 — 둘이 이 파일을 함께 쓴다.
+ * 놓는 곳: admin이 음원을 올릴 때 만들어 R2 lumen/에 올린 것(트랙의 light) → 없으면 저장소 lumen/light/{앨범-번호}.lum(make.html).
+ * 만들기(MV.buildLight — admin·make.html)와 읽기(빛의 악보)가 모두 이 파일을 쓴다. 듣는 사람과 같은 길: decodeAudioData 48kHz → MV.analyze.
  *
  * 파일 = gzip( 'LUM1' + 머리 길이(u32) + 머리 JSON + 채널들 )
  *  채널은 0~1 값을 1바이트(음높이는 2바이트)로, 앞 값과의 차이로 적어 잘 줄어든다.
@@ -82,6 +83,22 @@
     let o = 8 + json.length;
     for (const b of parts) { out.set(b, o); o += b.length; }
     return out; // 이것을 gzip으로 줄여 파일로 둔다
+  };
+
+  /* ---------- 만들기 ---------- */
+  // FNV-1a 32비트 → 36진수 (파일 지문, 캐시를 넘기는 ?v=)
+  MV.lightHash = function (bytes) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < bytes.length; i++) { h ^= bytes[i]; h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(36);
+  };
+  const gzip = async (raw) => new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  // 음원 바이트(ArrayBuffer) → { gz: 파일 바이트, A: 분석, v: 지문, d: 길이(초, 1/1000) }. meta = { id, src, title }. analysis.js·form.js가 먼저 있어야 한다
+  MV.buildLight = async function (bytes, meta, onProgress) {
+    const buf = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(bytes);
+    const A = await MV.analyze(buf, onProgress);
+    const gz = await gzip(MV.packLight(A, meta));
+    return { gz, A, v: MV.lightHash(gz), d: Math.round(A.duration * 1000) / 1000 };
   };
 
   /* ---------- 읽기 ---------- */

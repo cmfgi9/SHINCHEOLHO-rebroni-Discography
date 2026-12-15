@@ -8,23 +8,20 @@
   async function songs() { // 공개 앨범에서 음원이 있고 비발매가 아닌 곡
     const { loadAlbums } = await import(new URL('../../data-service.js', location.href).href);
     const out = [];
-    for (const a of await loadAlbums()) for (const t of a.tracks || []) if (t.audioUrl && !t.unlisted) out.push({ id: `${a.id}-${t.no}`, title: t.title || '', src: t.audioUrl });
+    for (const a of await loadAlbums()) for (const t of a.tracks || []) {
+      if (!t.audioUrl || t.unlisted) continue;
+      // admin이 음원과 함께 만들어 둔 빛 파일(R2)이 있는 곡은 저장소에 따로 만들지 않는다(있던 파일은 그대로 둠)
+      const r2 = !!(t.light && t.light.url && t.light.src === t.audioUrl);
+      out.push({ id: `${a.id}-${t.no}`, title: t.title || '', src: t.audioUrl, r2 });
+    }
     return out;
   }
-  function hash(bytes) { // FNV-1a 32비트 → 36진수 (캐시를 넘기는 ?v=)
-    let h = 0x811c9dc5;
-    for (let i = 0; i < bytes.length; i++) { h ^= bytes[i]; h = Math.imul(h, 0x01000193) >>> 0; }
-    return h.toString(36);
-  }
-  const gzip = async (raw) => new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-  // 한 곡: { gz: 파일 바이트, entry: index.json 한 줄 }
+  // 한 곡: { gz: 파일 바이트, entry: index.json 한 줄 } — 만드는 길은 admin과 같은 MV.buildLight
   async function makeOne(s, onProgress) {
     const r = await fetch(new URL(s.src, location.href));
     if (!r.ok) throw new Error('음원 ' + r.status);
-    const buf = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await r.arrayBuffer());
-    const A = await MV.analyze(buf, onProgress);
-    const gz = await gzip(MV.packLight(A, s));
-    return { gz, A, entry: { src: s.src, v: hash(gz), d: Math.round(A.duration * 1000) / 1000 } };
+    const { gz, A, v, d } = await MV.buildLight(await r.arrayBuffer(), s, onProgress);
+    return { gz, A, entry: { src: s.src, v, d } };
   }
   window.lightMaker = { songs, makeOne };
 
@@ -40,6 +37,7 @@
       log(`앨범의 곡 ${list.length}개`);
       let made = 0;
       for (const s of list) {
+        if (s.r2) { log(`${s.id}  admin이 만든 빛 파일(R2)을 씀 — 건너뜀`); continue; }
         if (!all && index[s.id] && index[s.id].src === s.src && (await have(s.id + '.lum'))) continue;
         const t0 = performance.now();
         try {
