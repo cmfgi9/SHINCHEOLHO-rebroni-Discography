@@ -1897,6 +1897,7 @@
   if (LISTEN) (async () => {
     fillCard(null, '곡을 찾는 중 · Finding the song');
     $('#lpick').hidden = true;
+    $('#introBack').href = '../music/'; // [앨범으로] — 곡을 찾으면 그 곡 자리로
     let song = null;
     try { song = await picker.find(SONG_ID[0]); } catch (e) { console.error('[lumen] 곡 찾기', e); }
     if (!song) { fillCard(null, '이 곡을 찾지 못했어요. 앨범에서 골라 주세요 · Song not found'); return; }
