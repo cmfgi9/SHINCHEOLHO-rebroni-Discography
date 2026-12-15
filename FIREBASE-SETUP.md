@@ -382,6 +382,20 @@ Firestore가 아닌 **Realtime Database**를 씁니다. 아래 설정 전에는 
 데이터: `characters/{id}` = `name, nameEn, guide(''|music|healing|studio|story), featured, published, order, focal, description, descriptionEn, albumIds[], images[{id, sm, md, lg, w, h, caption, paths[]}], createdAt, updatedAt`.
 공개 페이지는 `where('published','==',true)`로 조회하며, 실패하거나 비어 있으면 `characters.json`으로 대체한다.
 
+## 18. 빛으로 보기 배경 (빛의 악보 `/lumen/?song=`)
+
+`/music/` 곡마다 있는 **[✦ 빛으로 보기]** 화면의 배경. 등록하지 않으면 앨범 커버가 배경입니다.
+
+1. **준비**: Cloudflare R2(15번)가 연결되어 있으면 push만으로 됩니다 — 파일은 R2 `lumen/`에 저장되고 `/media/lumen/…`로 제공됩니다.
+   R2가 끊겨 Firebase Storage로 올라가는 경우에만 Storage → 규칙에 `storage.rules` 최신본을 게시해야 합니다(`match /lumen/{fileName}` 추가분, 20MB 이하 이미지·영상).
+2. admin → 앨범 편집
+   - **앨범 기본**: 커버 이미지 아래 **빛으로 보기 배경** → [이미지·영상 올리기](끌어다 놓아도 됨) → 이 앨범의 모든 곡에 쓰입니다.
+   - **곡별**: 트랙의 **빛으로 보기 배경**을 펼쳐 올리면 그 곡만 그것을 씁니다.
+   - 빛의 악보가 고르는 순서: **곡 배경 → 앨범 배경 → 앨범 커버**. 여러 개면 곡의 구간이 바뀔 때마다 순서대로 다음 배경으로(←·→로 순서 바꾸기).
+   - 최대 10개(그중 영상 3개). 이미지(JPG·PNG·WebP)는 브라우저에서 1920px WebP로 줄여 올리고, 영상(MP4·WebM)은 그대로 20MB까지.
+3. **[저장]**해야 반영됩니다. 목록에서 뺀 파일(✕)은 저장할 때 저장소에서도 지워지고, 저장하지 않고 [취소]하면 그사이 올린 파일을 지웁니다.
+   곡이나 앨범을 지우면 그 배경 파일도 함께 지워집니다.
+
 ## 이후 운영 방법 (새 앨범 발매 시)
 
 1. admin.html 접속 → **+ 새 앨범** → 폼 입력
@@ -396,8 +410,9 @@ albums (컬렉션)
                     cover, links{spotify_album, apple_album, youtube_album,
                                  melon_album, genie_album, bugs_album, flo_album},
                     concept{ko, en}, story{ko, en},
+                    lumenBg[{url, path, kind(image|video)}] — 빛으로 보기 앨범 기본 배경(선택),
                     tracks[{no, title, isrc, links{...}, lyrics{ko, en},
-                            audioUrl, audioPath, unlisted}]
+                            audioUrl, audioPath, unlisted, lumenBg[...] — 곡별 배경(선택)}]
                     (향후: productId — 실물 상품 연동용 예약)
 admins (컬렉션)
  └─ {uid} 문서: 존재하면 관리자
@@ -412,7 +427,7 @@ meditate (컬렉션) — 명상 콘텐츠
  └─ {autoId} 문서: kind(guided|stem), title, titleEn, description, url, path("r2:…" 또는 Storage 경로),
                    role(drone|pad|melody|texture — 스템), set(스템 세트 이름), duration(초), order,
                    published, createdAt, updatedAt
-Cloudflare R2 버킷(바인딩 MEDIA) tracks/ · meditate/ — 연결 시 음원 저장소 (/media/… 로 제공)
+Cloudflare R2 버킷(바인딩 MEDIA) tracks/ · meditate/ · lumen/ — 연결 시 음원·빛으로 보기 배경 저장소 (/media/… 로 제공)
 
 향후 확장 (Phase2+): products, orders, users 컬렉션을 같은 층위에 추가
 ```

@@ -37,11 +37,11 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/wisdom/` | **마음 처방전** — 《법구경》 카드: 오늘의 카드 뽑기(하루 한 장), 고민별 처방(8가지 마음 → 26품 매칭), AI 마음 문답, 마음 기록·감사 일기(기기 저장). 공유 링크 `#card=품-게송` | `wisdom/`, `functions/api/counsel.js` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
 | `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 2단계: Suno 스템 한꺼번에 불러오기, BPM·마디 격자·구간 표시(구간 반복·복제·삭제), 마이크 녹음(카운트인·메트로놈·지연 보정·테이크), 트랙 출처(AI/AI+편집/내 녹음), 덕킹. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
-| `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버, 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js` |
+| `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버·빛으로 보기 배경(앨범 기본·곡별), 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js` |
 | `/api/tracks` | `audioUrl` 있는 곡 목록 JSON (CORS `*`, 외부 게임 등에서 사용) | `functions/api/tracks.js` |
-| `/api/media` | R2 음원 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
+| `/api/media` | R2 음원·빛으로 보기 배경 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
 | `/api/counsel` | 마음 문답 AI(Claude API). `POST {text, mood}` → `{empathy, insight, practice, cardIds, mood, crisis}`, `GET`은 AI 연결 여부. 키 없으면 503 → 화면이 키워드 매칭으로 대체 | `functions/api/counsel.js` |
-| `/media/*` | R2 음원 제공 (`tracks/`, `meditate/`만, Range·CORS `*`) | `functions/media/[[path]].js` |
+| `/media/*` | R2 음원·배경 제공 (`tracks/`, `meditate/`, `lumen/`만, Range·CORS `*`) | `functions/media/[[path]].js` |
 
 공용 모듈:
 - `site-nav.js` + `site.css` — 공통 상단 메뉴(Music·Healing·Studio·Story)와 푸터(SNS·QR·개인정보). `<div id="rb-header">`, `<div id="rb-footer">` 자리에 그리고,
@@ -174,7 +174,9 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - **발매곡** `songs.js`(`MV.SongPicker`, `#songDlg`): 창을 처음 열 때만 `loadAlbums()`(`../data-service.js`) → `audioUrl`이 있고 `unlisted`가 아닌 곡. 새 음원은 admin에 등록하면 저절로 나타난다.
   곡 키는 `앨범-번호|길이초`(예: `ep2-4|248`). 가사는 직접 넣은 것 → 기기에 맞춰 둔 것 → 앨범에 등록된 글(`lyrics.ko || en`) 순서. 앨범 가사에 LRC·SRT 시각이 있으면 그 시각 그대로, 없으면 노래 구절에 자동 배치.
   admin 가사 칸에 LRC를 그대로 붙여 넣어도 된다 — `/music/` 가사 창은 루트 `app.js`의 `plainLyrics()`로 시각·정보 줄을 빼고 글만 보여 준다(두 곳이 같은 형식을 알아봐야 함: `[mm:ss.xx]`, `<mm:ss.xx>`, `[ar:…]`, SRT).
-  커버는 `fetch`로 받아 배경으로 쓴다(`st.bgFrom`: `cover`). 배경을 직접 골랐으면(`user`) 그대로 두고, 창의 '앨범 커버 쓰기'를 켤 때만 바꾼다. 내 파일을 열면 커버 배경은 지운다.
+  **발매곡 배경**(`loadReleaseBg`): admin에 등록한 [빛으로 보기] 배경 `song.bg`(곡 `tracks[].lumenBg` → 앨범 `lumenBg`)가 있으면 그것(주소 그대로 CORS로 — 영상은 받으면서 재생), 없거나 하나도 못 읽으면 앨범 커버(`fetch`로 받아 파일로).
+  둘 다 `st.bgFrom = 'cover'`(발매곡 배경), 지금 보이는 것과 같은 배경(`st.bgKey`, 같은 앨범의 다음 곡 등)이면 다시 받지 않는다. 배경을 직접 골랐으면(`user`) 그대로 두고, 창의 '이 곡의 배경 쓰기'를 켤 때만 바꾼다. 내 파일을 열면 발매곡 배경은 지운다.
+  admin 쪽(`makeBgEditor`): 이미지는 1920px WebP로 줄이고 영상(MP4·WebM, 20MB)은 그대로 R2 `lumen/{앨범ID}-{무작위}.{확장자}`(R2가 없으면 Storage `lumen/`)에. 개수 제한은 빛의 악보와 같다(10개, 영상 3개). 뺀 파일은 [저장] 후, 저장 전 [취소]하면 올린 파일을 지운다.
   **빛 파일** `lumen/light/{앨범-번호}.lum`(+ `index.json` = `{id: {src, v, d}}`): 발매곡을 미리 들어 둔 분석(`MV.packLight`/`MV.unpackLight`, 강약 격자는 8비트·멜로디는 1/100반음·크로마 63단계, gzip 한 곡 약 105KB).
   **`index.json`의 `src`가 지금 등록된 `audioUrl`과 같을 때만 쓴다**(음원을 바꾸면 주소의 `?v=`가 바뀌어 저절로 예전 방식). 없거나 안 맞으면 예전처럼 기기에서 통째로 듣는다 — 빛 파일은 기다림을 줄일 뿐 없어도 된다.
   빛 파일로 연 곡은 `player.stream(url, dur)`(`<audio>`로 받으면서 재생, `time()`은 `currentTime`을 화면 시계로 이어 씀)이고 `A.light`가 true(그림에 쓰는 값만, `flux`·`cent`·`core` 없음).
@@ -331,7 +333,7 @@ python -m http.server 8000
 
 | 컬렉션/경로 | 내용 | 읽기 / 쓰기 |
 |---|---|---|
-| `albums/{albumId}` | 앨범 + `tracks[]`. 앨범 링크 `links{spotify_album, apple_album, youtube_album, melon_album, genie_album, bugs_album, flo_album}` (입력한 것만 버튼 표시) | 공개 / 관리자 |
+| `albums/{albumId}` | 앨범 + `tracks[]` + 빛으로 보기 앨범 기본 배경 `lumenBg[{url, path, kind}]`(선택). 앨범 링크 `links{spotify_album, apple_album, youtube_album, melon_album, genie_album, bugs_album, flo_album}` (입력한 것만 버튼 표시) | 공개 / 관리자 |
 | `notes/{autoId}` | 창작 노트: `title, body, html, media[], date, tags[], albumId, published, createdAt, updatedAt` | `published`만 공개 / 관리자 |
 | `videos/{유튜브ID 11자}` | `youtubeId, title, kind(album\|unreleased\|etc), albumId, track, date, description, isShort, published, …` | `published`만 공개 / 관리자 |
 | `guestbook/{id}` | 방명록 (비밀번호 해시로 셀프 soft delete) | 공개 / 누구나 작성 |
@@ -340,12 +342,12 @@ python -m http.server 8000
 | RTDB `temple/…` | 온라인 법당 법당별 접속자·접속 표시·연등·오늘의 합계(절·공양·나눔)·방문 기록 (위 '온라인 법당' 참고, 규칙 `database.rules.json`) | 공개 / 익명 로그인 본인만(합계는 +1만) |
 | `characters/{id}` | 캐릭터: `name, nameEn, guide, featured, published, order, focal, description(En), albumIds[], images[]` (id는 영문 소문자·숫자·`-`) | `published`만 공개 / 관리자 |
 | `meditate/{autoId}` | 명상 콘텐츠: `kind(guided\|stem), title, titleEn, description, url, path, role, set, duration, order, published, …` | `published`만 공개 / 관리자 |
-| Storage `tracks/`, `journal/`, `meditate/`, `characters/`, 커버 | 음원, 노트 첨부(사진·음원 스케치), 명상 콘텐츠(R2 미연결 시), 캐릭터 이미지(10MB 이하 image/*), 커버 이미지 | 공개 / 관리자 |
-| R2 `tracks/`, `meditate/` | R2 연결 시 음원 저장소. `audioPath`/`path`가 `r2:`로 시작 | 공개(`/media/`) / 관리자(`/api/media`) |
+| Storage `tracks/`, `journal/`, `meditate/`, `characters/`, `lumen/`, 커버 | 음원, 노트 첨부(사진·음원 스케치), 명상 콘텐츠·빛으로 보기 배경(R2 미연결 시), 캐릭터 이미지(10MB 이하 image/*), 커버 이미지 | 공개 / 관리자 |
+| R2 `tracks/`, `meditate/`, `lumen/` | R2 연결 시 음원·빛으로 보기 배경 저장소. `audioPath`/`path`가 `r2:`로 시작 | 공개(`/media/`) / 관리자(`/api/media`) |
 
 - `notes`, `videos`, `meditate`, `characters`는 공개 페이지에서 **반드시 `where('published', '==', true)`로 조회**해야 보안 규칙을 통과한다.
 - 앨범 ID 규칙: 정규 `a1`…`a9`, EP `ep1`. 정렬은 `order`(숫자) 우선, 없으면 `release` 내림차순.
-- `tracks[]`: `no, title, isrc, links{spotify, apple, youtube}, lyrics{ko,en}, audioUrl, audioPath, unlisted`. 가사는 글이나 LRC(시각 포함) — LRC면 빛의 악보가 그 시각으로 맞추고 `/music/` 가사 창은 글만 보여 준다.
+- `tracks[]`: `no, title, isrc, links{spotify, apple, youtube}, lyrics{ko,en}, audioUrl, audioPath, unlisted, lumenBg`(곡별 빛으로 보기 배경, 앨범 것보다 먼저). 가사는 글이나 LRC(시각 포함) — LRC면 빛의 악보가 그 시각으로 맞추고 `/music/` 가사 창은 글만 보여 준다.
   `unlisted: true` 곡은 공개 목록에 노출하지 않음. 음원 포맷: mp3·wav·opus·ogg·m4a·aac (20MB 이하).
 - 트랙 제목 형식 (한 문자열에 한/영 병기):
   - **2집 이후 기본: `"English (한국어)"`** — 예: `Warm Breath (따스한숨결)`
@@ -354,7 +356,7 @@ python -m http.server 8000
   - 화면(`app.js`, `playlist.js`)은 저장된 순서대로 "주제목 (부제)"로 표시만 한다.
   - `functions/api/tracks.js`의 `splitTitle`은 **한글이 있는 쪽을 `titleKo`로** 판정하고,
     한쪽에만 한글이 있는 경우가 아니면 `titleKo`/`titleEn` 모두 원제목을 그대로 쓴다.
-- 상세 필드·설정 절차는 `FIREBASE-SETUP.md` 참고 (Phase1~3, 10-1 개인정보, 12 Journal, 13 Videos, 14 Meditate, 15 Cloudflare R2, 16 법당, 17 캐릭터).
+- 상세 필드·설정 절차는 `FIREBASE-SETUP.md` 참고 (Phase1~3, 10-1 개인정보, 12 Journal, 13 Videos, 14 Meditate, 15 Cloudflare R2, 16 법당, 17 캐릭터, 18 빛으로 보기 배경).
 
 새 앨범·영상·노트 등록은 보통 **코드 수정 없이 admin 페이지에서** 처리한다. 코드 작업은 기능 추가·UI 변경 위주.
 
@@ -365,7 +367,7 @@ python -m http.server 8000
 - **캐시 버스팅**: JS/CSS를 수정하면 그 파일을 불러오는 쪽의 `?v=` 숫자를 올린다.
   - `music/index.html` → `../styles.css`, `../app.js`, `../playlist.js`, `../community.js`, `../site.css`, `../site-nav.js`
   - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`) → `site.css`, `site-nav.js`, `home.js`, `characters/page.js`
-  - `admin.html` → `admin-characters.js?v=`
+  - `admin.html` → `admin.js?v=`, `admin-characters.js?v=` (localhost에서만 `window.__admin`으로 저장 없이 폼 채우기·읽기 시험)
   - `videos.html` → `videos.js` / `journal.html` → `journal.js`
   - 모듈 import에도 `?v=`가 붙은 곳이 있음: `youtube.js?v=`, `journal-format.js?v=` — 고치면 import하는 파일들도 갱신
   - `visualizer/`·`meditate/`는 위 각 항목 참고 (sw.js 포함), `mastering/`은 `index.html`과 `worker.js`의 `dsp.js?v=`, `daw/`는 위 Light DAW 항목 참고

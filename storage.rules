@@ -44,6 +44,15 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
+    // 빛의 악보 [빛으로 보기] 배경(이미지·영상): Cloudflare R2가 연결되지 않았을 때만 사용. 누구나 읽기, 관리자만 업로드/삭제 (20MB 이하 이미지/영상)
+    match /lumen/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.size < 20 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('video/.*'));
+      allow delete: if isAdmin();
+    }
+
     // 캐릭터 이미지: 누구나 읽기, 관리자만 업로드/삭제 (10MB 이하 이미지). 경로 characters/{캐릭터ID}/{파일}
     match /characters/{charId}/{fileName} {
       allow read: if true;

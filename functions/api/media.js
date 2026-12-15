@@ -1,7 +1,8 @@
-// Cloudflare Pages Function — /api/media (관리자 전용 음원 업로드·삭제, Cloudflare R2)
+// Cloudflare Pages Function — /api/media (관리자 전용 음원·빛으로 보기 배경 업로드·삭제, Cloudflare R2)
 //   GET    /api/media                         → { r2: true|false }  (R2 바인딩 연결 여부, 공개)
 //   PUT    /api/media?path=tracks/파일.mp3      → 본문(파일)을 R2에 저장 → { path: "r2:…", url }
 //   DELETE /api/media?path=tracks/파일.mp3      → R2에서 삭제
+//   폴더: tracks/(음원 20MB)·meditate/(명상 음원 50MB)·lumen/(빛의 악보 배경 이미지·영상 20MB)
 // 인증: 관리자 페이지가 Firebase 로그인 ID 토큰을 Authorization: Bearer 로 보낸다.
 //   이 토큰으로 Firestore REST에서 admins/{uid} 문서를 읽어 본다.
 //   Firestore가 토큰 서명을 검증하고, 보안 규칙상 본인 문서만 읽을 수 있으므로
@@ -10,9 +11,11 @@
 
 const PROJECT_ID = "rebroni-music-web";
 const PUBLIC_ORIGIN = "https://music.rebroni.com";
-const PATH_RE = /^(tracks|meditate)\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/;
+const PATH_RE = /^(tracks|meditate|lumen)\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/;
 const EXT_TYPES = { mp3: "audio/mpeg", wav: "audio/wav", opus: "audio/ogg", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac" };
-const MAX_BYTES = { tracks: 20 * 1024 * 1024, meditate: 50 * 1024 * 1024 };
+// 빛의 악보 [빛으로 보기] 배경 — admin이 이미지는 WebP로 줄여서, 영상은 그대로 올린다
+const BG_TYPES = { webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", mp4: "video/mp4", webm: "video/webm" };
+const MAX_BYTES = { tracks: 20 * 1024 * 1024, meditate: 50 * 1024 * 1024, lumen: 20 * 1024 * 1024 };
 
 // 관리자 페이지를 여는 곳 (운영 도메인, Pages 기본/미리보기 주소, 로컬 개발 서버)
 function allowedOrigin(origin) {
@@ -84,11 +87,15 @@ export async function onRequestDelete({ request, env }) {
 }
 
 function checkPath(path) {
-  if (!PATH_RE.test(path) || path.includes("..")) return { error: "잘못된 경로입니다. (tracks/ 또는 meditate/ 아래 영문 파일명)" };
-  const ext = (path.split(".").pop() || "").toLowerCase();
+  if (!PATH_RE.test(path) || path.includes("..")) return { error: "잘못된 경로입니다. (tracks/ · meditate/ · lumen/ 아래 영문 파일명)" };
+  const ext = (path.split(".").pop() || "").toLowerCase(), folder = path.split("/")[0];
+  if (folder === "lumen") {
+    const type = BG_TYPES[ext];
+    return type ? { folder, type } : { error: "WebP · JPG · PNG 이미지나 MP4 · WebM 영상만 올릴 수 있습니다." };
+  }
   const type = EXT_TYPES[ext];
   if (!type) return { error: "mp3 · wav · opus · ogg · m4a · aac 파일만 올릴 수 있습니다." };
-  return { folder: path.split("/")[0], type };
+  return { folder, type };
 }
 
 function b64urlJson(part) {

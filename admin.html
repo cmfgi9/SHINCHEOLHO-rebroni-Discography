@@ -122,6 +122,19 @@
     }
 
     .track-head { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+
+    /* 빛으로 보기 배경 (앨범 기본·곡별) */
+    .bg-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .bg-list:empty { display: none; }
+    .bg-item { width: 176px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel2); }
+    .bg-item img, .bg-item video { display: block; width: 100%; height: 100px; object-fit: cover; background: #000; }
+    .bg-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px; font-size: 12px; color: var(--muted); }
+    .bg-bar span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bg-bar .btn { padding: 2px 6px; flex: none; }
+    .bg-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .bg-drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 8px; }
+    details.t-bg { margin-top: 14px; }
+    details.t-bg summary { cursor: pointer; font-size: 13px; color: var(--muted); }
     .track-head .no { font-weight: 700; color: var(--accent); }
     .track-head .spacer { flex: 1; }
 
@@ -646,6 +659,15 @@
         style="margin-top:10px; width:160px; height:160px; object-fit:cover; border-radius:10px; border:1px solid var(--line);">
 
       <fieldset>
+        <legend>빛으로 보기 배경 (선택)</legend>
+        <p class="muted" style="margin:10px 0 0;">빛의 악보 [빛으로 보기]에서 이 앨범 곡들의 배경으로 씁니다. 비워 두면 앨범 커버.
+          곡마다 따로 정하려면 아래 트랙의 '빛으로 보기 배경'에 올리세요(곡 배경 → 앨범 배경 → 앨범 커버 순서).<br>
+          최대 10개(그중 영상 3개) — 여러 개면 곡의 구간마다 순서대로 바뀝니다. 이미지(JPG·PNG·WebP)는 1920px WebP로 줄여 올리고,
+          영상(MP4·WebM)은 그대로 20MB까지. 듣는 사람이 휴대폰으로 받으므로 영상은 짧게 반복되는 것을 권합니다. 파일을 끌어다 놓아도 됩니다.</p>
+        <div id="album-bg"></div>
+      </fieldset>
+
+      <fieldset>
         <legend>앨범 스트리밍 링크</legend>
         <label>Spotify 앨범</label>
         <input type="url" id="f-spotify-album">
@@ -790,7 +812,7 @@
     </div>
   </div>
 
-  <script type="module" src="admin.js"></script>
+  <script type="module" src="admin.js?v=2"></script>
   <script type="module" src="admin-characters.js?v=1"></script>
 </body>
 

@@ -130,8 +130,8 @@
   // 영상 만들기: WebCodecs가 있으면 오프라인 렌더링, 없으면 예전 실시간 녹화
   const CAN_EXPORT = typeof window.VideoEncoder === 'function' && typeof window.AudioEncoder === 'function';
   const vis = new MV.Visualizer($('#stage'), { lite: LITE });
-  // fresh = 새 곡을 고르는 중(넣은 가사는 다음 곡 것), released = 지금 곡이 발매곡이면 그 곡, bgFrom = 배경이 온 곳('user' | 'cover' | null)
-  const st = { A: null, base: null, fix: null, voice: null, name: '', key: '', lines: [], timed: false, pending: null, recorder: null, tap: null, fresh: false, released: null, bgFrom: null, stems: new Map(), band: null, pendStems: null, full: null };
+  // fresh = 새 곡을 고르는 중(넣은 가사는 다음 곡 것), released = 지금 곡이 발매곡이면 그 곡, bgFrom = 배경이 온 곳('user' 직접 고름 | 'cover' 발매곡 배경(등록된 배경·앨범 커버) | null)
+  const st = { A: null, base: null, fix: null, voice: null, name: '', key: '', lines: [], timed: false, pending: null, recorder: null, tap: null, fresh: false, released: null, bgFrom: null, bgKey: '', stems: new Map(), band: null, pendStems: null, full: null };
   const DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   /* 듣는 사람에게: 앨범의 [빛으로 보기](?song=앨범-번호)로 들어오면 곡을 바로 열어 빛으로 들려준다.
    * 만드는 도구(파일·영상 만들기·손짓 기록·듣기 고치기·스템)는 숨기고, 다음 곡·공유를 둔다 */
@@ -198,7 +198,7 @@
   // 내 파일
   function loadAudio(file, nameOverride) {
     const name = nameOverride || file.name;
-    if (st.bgFrom === 'cover') clearBackgrounds(); // 앞서 들은 발매곡의 커버를 내 곡에 남기지 않는다
+    if (st.bgFrom === 'cover') clearBackgrounds(); // 앞서 들은 발매곡의 배경(등록된 배경·커버)을 내 곡에 남기지 않는다
     return openSong({ label: name, name: name.replace(/\.[^.]+$/, ''), key: name, read: () => file.arrayBuffer(), fail: '이 파일을 읽지 못했습니다 · Could not decode this file' });
   }
 
@@ -211,7 +211,7 @@
   $('#slotSong').addEventListener('click', openPicker);
   function loadReleased(song, autoplay) {
     hideNext();
-    if (st.bgFrom !== 'user' || $('#useCover').checked) loadCover(song.cover);
+    if (st.bgFrom !== 'user' || $('#useCover').checked) loadReleaseBg(song);
     $('#useCover').checked = false;
     if (LISTEN) { // 주소도 지금 곡으로 — 그대로 복사해 나눌 수 있게. 여는 동안은 카드에 이 곡을
       fillCard(song, '');
@@ -336,9 +336,11 @@
 
   /* 배경: 이미지 최대 10장 · 그중 영상은 3개까지. 여러 개면 곡의 구간이 바뀔 때마다 다음 배경으로 넘어간다 (파일 이름 순서) */
   const MAX_BG = 10, MAX_VIDEO = 3;
+  const remote = (src) => !/^blob:/.test(src); // 주소로 받는 배경은 CORS로 — 색을 읽고(팔레트) 녹화해도 캔버스가 더럽혀지지 않게
   function loadImageEl(src) {
     return new Promise((res, rej) => {
       const img = new Image();
+      if (remote(src)) img.crossOrigin = 'anonymous';
       img.onload = () => res({ el: img, kind: 'image', w: img.naturalWidth, h: img.naturalHeight, P: MV.extractPalette(img) });
       img.onerror = rej;
       img.src = src;
@@ -348,6 +350,7 @@
     return new Promise((res, rej) => {
       const v = document.createElement('video');
       v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+      if (remote(src)) v.crossOrigin = 'anonymous';
       v.setAttribute('playsinline', '');
       v.onerror = () => rej(new Error('video'));
       // 원본 파일(내보내기에서 프레임을 정확히 읽을 때) — 개발용 주소는 그때 내려받는다
@@ -367,29 +370,36 @@
     });
   }
   let bgJob = 0; // 늦게 읽힌 배경이 나중에 고른 배경을 덮지 않게
-  async function loadBackgrounds(files, cover) {
+  /* files: 내 파일(File) · 주소(개발용 ?bg=) · 발매곡에 등록된 배경 { url, kind }. 순서대로(내 파일은 이름 순서) 한꺼번에 읽는다.
+   * from: 없으면 직접 고른 배경, 'cover'(앨범 커버)·'release'(admin에 등록한 배경)면 발매곡 배경(st.bgFrom = 'cover', 못 읽어도 알림 없음).
+   * 돌려주는 값: true 바꿈 · false 하나도 못 읽음 · null 그사이 다른 배경을 골랐다 */
+  async function loadBackgrounds(files, from) {
     const job = ++bgJob;
-    let list = [...files].filter((f) => typeof f === 'string' || isImage(f) || isVideo(f));
-    if (list.some((f) => typeof f !== 'string')) list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko', { numeric: true }));
+    const isFile = (f) => f instanceof Blob, srcOf = (f) => (typeof f === 'string' ? f : f.url);
+    const video = (f) => (isFile(f) ? isVideo(f) : typeof f === 'string' ? /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(f) : f.kind === 'video');
+    let list = [...files].filter((f) => (isFile(f) ? isImage(f) || isVideo(f) : !!srcOf(f)));
+    if (list.some(isFile)) list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko', { numeric: true }));
     let nv = 0;
-    list = list.filter((f) => !(typeof f !== 'string' && isVideo(f)) || ++nv <= MAX_VIDEO).slice(0, MAX_BG);
-    const items = [];
-    for (const f of list) {
-      const isStr = typeof f === 'string';
-      const src = isStr ? f : URL.createObjectURL(f);
-      const video = isStr ? /\.(mp4|webm|mov|m4v)$/i.test(f) : isVideo(f);
-      try { items.push(await (video ? loadVideoEl(src, isStr ? null : f) : loadImageEl(src))); }
-      catch (e) { console.warn('배경을 읽지 못했습니다', f.name || f, e); if (!isStr) URL.revokeObjectURL(src); }
-    }
-    if (job !== bgJob) return;
-    if (!items.length) { alert('배경 파일을 읽지 못했습니다 (이미지 또는 MP4·WebM 영상).'); return; }
-    st.bgFrom = cover ? 'cover' : 'user';
+    list = list.filter((f) => !video(f) || ++nv <= MAX_VIDEO).slice(0, MAX_BG);
+    const got = await Promise.all(list.map(async (f) => {
+      const src = isFile(f) ? URL.createObjectURL(f) : srcOf(f);
+      try { return await (video(f) ? loadVideoEl(src, isFile(f) ? f : null) : loadImageEl(src)); }
+      catch (e) { console.warn('배경을 읽지 못했습니다', f.name || src, e); if (isFile(f)) URL.revokeObjectURL(src); return null; }
+    }));
+    const items = got.filter(Boolean);
+    if (job !== bgJob) return null;
+    if (!items.length) { if (!from) alert('배경 파일을 읽지 못했습니다 (이미지 또는 MP4·WebM 영상).'); return false; }
+    st.bgFrom = from ? 'cover' : 'user';
     vis.setBackgrounds(items);
     updMotionUI(); // 배경이 있어야 배경 밝기를 고를 수 있다
     const nImg = items.filter((b) => b.kind === 'image').length, nVid = items.length - nImg;
-    const label = items.length === 1 ? (list[0].name || '배경') : [nImg && `이미지 ${nImg}장`, nVid && `영상 ${nVid}개`].filter(Boolean).join(' · ') + ' — 구간마다 바뀜';
-    markSlot('#slotImage', cover ? '앨범 커버 · Album cover' : label);
+    const kinds = [nImg && `이미지 ${nImg}장`, nVid && `영상 ${nVid}개`].filter(Boolean).join(' · ');
+    const label = from === 'cover' ? '앨범 커버 · Album cover'
+      : from === 'release' ? (items.length === 1 ? '이 곡의 배경 · Song backdrop' : `이 곡의 배경 ${kinds} — 구간마다 바뀜`)
+      : items.length === 1 ? (list[0].name || '배경') : kinds + ' — 구간마다 바뀜';
+    markSlot('#slotImage', label);
     applyFormat();
+    return true;
   }
   function clearBackgrounds() {
     bgJob++;
@@ -411,12 +421,23 @@
       const r = await fetch(url);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const b = await r.blob();
-      if (job !== bgJob) return; // 그사이 배경을 직접 골랐거나 다른 곡으로 넘어갔다
-      await loadBackgrounds([new File([b], 'cover', { type: isImage(b) ? b.type : 'image/jpeg' })], true);
+      if (job !== bgJob) return null; // 그사이 배경을 직접 골랐거나 다른 곡으로 넘어갔다
+      return await loadBackgrounds([new File([b], 'cover', { type: isImage(b) ? b.type : 'image/jpeg' })], 'cover');
     } catch (e) {
       console.warn('[lumen] 앨범 커버', e);
       if (job === bgJob && st.bgFrom === 'cover') clearBackgrounds();
+      return false;
     }
+  }
+  // 발매곡 배경: admin에 등록한 배경(곡 것 → 앨범 것, songs.js의 song.bg)이 있으면 그것, 없거나 하나도 못 읽으면 앨범 커버.
+  // 지금 보이는 것과 같은 배경(같은 앨범의 다음 곡 등)이면 다시 받지 않는다 — 영상이 처음부터 다시 받히지 않게
+  async function loadReleaseBg(song) {
+    const bg = song.bg || [], key = (bg.length ? bg.map((b) => b.url).join(' ') : song.cover) || '';
+    if (st.bgFrom === 'cover' && st.bgKey === key) return;
+    st.bgKey = '';
+    let r = bg.length ? await loadBackgrounds(bg, 'release') : false;
+    if (r === false) r = await loadCover(song.cover);
+    if (r) st.bgKey = key;
   }
   const loadImage = (f) => loadBackgrounds([f]);
   vis.onPalette = (P) => showPalette(P);
@@ -1699,7 +1720,7 @@
     spaced(g, 'REBRONI MUSIC · LUMEN SCORE · MUSIC.REBRONI.COM', W / 2, H - (tall ? 70 : 34) * u, 3 * u);
     return cv;
   }
-  if (DEV) window.__lumen.renderPoster = (...a) => renderPoster(...a);
+  if (DEV) Object.assign(window.__lumen, { renderPoster: (...a) => renderPoster(...a), picker, loadReleased: (s, auto) => loadReleased(s, auto) });
   const toWhiteRGB = (c, t) => [Math.round(c[0] + (255 - c[0]) * t), Math.round(c[1] + (255 - c[1]) * t), Math.round(c[2] + (255 - c[2]) * t)];
 
   const posterKind = () => posterDlg.querySelector('input[name=pk]:checked').value;
