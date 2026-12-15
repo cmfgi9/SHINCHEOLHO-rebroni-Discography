@@ -37,6 +37,28 @@ function updateStickyBarHeight() {
   document.documentElement.style.setProperty("--stickybar-h", h + "px");
 }
 
+// 가사에 LRC·SRT 시각이 있으면 시각과 [ar:…] 같은 정보 줄을 빼고 글만 보여 준다
+// (빛의 악보는 같은 가사의 시각을 그대로 써서 노래와 맞춘다). 시각이 없는 가사는 그대로.
+const LRC_TIME = /\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]/g;
+const SRT_CUE = /\d{1,2}:\d{2}[.,]\d{1,3}\s*-->/;
+function plainLyrics(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const srt = SRT_CUE.test(text);
+  if (!srt && !text.match(LRC_TIME)) return text;
+  const out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    if (srt) { // 번호 줄·시각 줄·빈 줄을 빼고 글만 이어서
+      if (raw.trim() && !/-->/.test(raw) && !/^\s*\d+\s*$/.test(raw)) out.push(raw.trim());
+      continue;
+    }
+    if (/^\s*\[[a-z]+:[^\]]*\]\s*$/i.test(raw) && !raw.match(LRC_TIME)) continue; // [ar:…]·[ti:…] 정보 줄
+    const line = raw.replace(LRC_TIME, "").replace(/<\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?>/g, "").trim(); // 낱말 시각 <00:12.34>도
+    if (line || (out.length && out[out.length - 1] !== "")) out.push(line); // 글 없는 시각 줄 = 연 사이 빈 줄 (겹치면 하나만)
+  }
+  while (out.length && out[out.length - 1] === "") out.pop();
+  return out.join("\n");
+}
+
 function escapeHtml(str) {
   return String(str)
     .replaceAll("&", "&amp;")
@@ -589,8 +611,8 @@ async function main() {
     const { main, sub } = splitTrackTitle(track.title);
     lyricsTitle.textContent = `${track.no}. ${main}${sub ? ` (${sub})` : ""}`;
 
-    const ko = (track.lyrics.ko || "").trim();
-    const en = (track.lyrics.en || "").trim();
+    const ko = plainLyrics((track.lyrics.ko || "").trim());
+    const en = plainLyrics((track.lyrics.en || "").trim());
     const cols = [];
     if (ko) cols.push(`<div class="lyrics-col"><h4>한국어</h4><pre>${escapeHtml(ko)}</pre></div>`);
     if (en) cols.push(`<div class="lyrics-col"><h4>English</h4><pre>${escapeHtml(en)}</pre></div>`);

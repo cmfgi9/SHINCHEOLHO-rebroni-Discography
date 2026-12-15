@@ -172,7 +172,8 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 빌드 없는 일반 스크립트(전역 `window.MV`), 순서: `analysis.js`(FFT·멜로디·박·조성) → `form.js`(되풀이 구간·화음의 긴장, `analysis.js`가 부름) → `stems.js`(스템 듣기) → `light.js`(빛 파일 쓰고 읽기) → `palette.js`(배경 k-means 팔레트) → `lyrics.js`(LRC·자동 정렬) → `cosmos.js`(소수 우주) → `ring.js`(나이테) → `nebula.js`(빛의 성운·손짓) → `fluid.js`(빛의 유체, WebGL2) → `terrain.js`(소리 지형, WebGL2) → `score.js`(악보) → `motion.js`(움직임) → `motif.js`(돌아오는 빛) → `director.js`(연출가: 자동 배정·구간 편집) → `director-panel.js`(연출가 편집판) → `band.js`(악기마다 제 빛) → `render.js`(`MV.Visualizer`, Canvas 2D) → `songs.js`(발매곡 고르기 창) → `app.js`(플레이어·HUD·가사 창·녹화).
 - 곡 열기: 내 파일(`loadAudio`)과 발매곡(`loadReleased`)이 모두 `openSong(src)`로 들어온다. 여는 중에 다른 곡을 고르면 `setP`가 `STALE`을 던져 앞의 내려받기·분석을 멈춘다. `st.fresh` = 새 곡을 고르는 중(이때 넣은 가사는 다음 곡 것).
 - **발매곡** `songs.js`(`MV.SongPicker`, `#songDlg`): 창을 처음 열 때만 `loadAlbums()`(`../data-service.js`) → `audioUrl`이 있고 `unlisted`가 아닌 곡. 새 음원은 admin에 등록하면 저절로 나타난다.
-  곡 키는 `앨범-번호|길이초`(예: `ep2-4|248`). 가사는 직접 넣은 것 → 기기에 맞춰 둔 것 → 앨범에 등록된 글(`lyrics.ko || en`, 시각이 없어 자동 배치) 순서.
+  곡 키는 `앨범-번호|길이초`(예: `ep2-4|248`). 가사는 직접 넣은 것 → 기기에 맞춰 둔 것 → 앨범에 등록된 글(`lyrics.ko || en`) 순서. 앨범 가사에 LRC·SRT 시각이 있으면 그 시각 그대로, 없으면 노래 구절에 자동 배치.
+  admin 가사 칸에 LRC를 그대로 붙여 넣어도 된다 — `/music/` 가사 창은 루트 `app.js`의 `plainLyrics()`로 시각·정보 줄을 빼고 글만 보여 준다(두 곳이 같은 형식을 알아봐야 함: `[mm:ss.xx]`, `<mm:ss.xx>`, `[ar:…]`, SRT).
   커버는 `fetch`로 받아 배경으로 쓴다(`st.bgFrom`: `cover`). 배경을 직접 골랐으면(`user`) 그대로 두고, 창의 '앨범 커버 쓰기'를 켤 때만 바꾼다. 내 파일을 열면 커버 배경은 지운다.
   **빛 파일** `lumen/light/{앨범-번호}.lum`(+ `index.json` = `{id: {src, v, d}}`): 발매곡을 미리 들어 둔 분석(`MV.packLight`/`MV.unpackLight`, 강약 격자는 8비트·멜로디는 1/100반음·크로마 63단계, gzip 한 곡 약 105KB).
   **`index.json`의 `src`가 지금 등록된 `audioUrl`과 같을 때만 쓴다**(음원을 바꾸면 주소의 `?v=`가 바뀌어 저절로 예전 방식). 없거나 안 맞으면 예전처럼 기기에서 통째로 듣는다 — 빛 파일은 기다림을 줄일 뿐 없어도 된다.
@@ -344,7 +345,7 @@ python -m http.server 8000
 
 - `notes`, `videos`, `meditate`, `characters`는 공개 페이지에서 **반드시 `where('published', '==', true)`로 조회**해야 보안 규칙을 통과한다.
 - 앨범 ID 규칙: 정규 `a1`…`a9`, EP `ep1`. 정렬은 `order`(숫자) 우선, 없으면 `release` 내림차순.
-- `tracks[]`: `no, title, isrc, links{spotify, apple, youtube}, lyrics{ko,en}, audioUrl, audioPath, unlisted`.
+- `tracks[]`: `no, title, isrc, links{spotify, apple, youtube}, lyrics{ko,en}, audioUrl, audioPath, unlisted`. 가사는 글이나 LRC(시각 포함) — LRC면 빛의 악보가 그 시각으로 맞추고 `/music/` 가사 창은 글만 보여 준다.
   `unlisted: true` 곡은 공개 목록에 노출하지 않음. 음원 포맷: mp3·wav·opus·ogg·m4a·aac (20MB 이하).
 - 트랙 제목 형식 (한 문자열에 한/영 병기):
   - **2집 이후 기본: `"English (한국어)"`** — 예: `Warm Breath (따스한숨결)`
