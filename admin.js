@@ -124,6 +124,187 @@ async function storageLabel() {
   return (await r2Enabled()) ? "Cloudflare R2" : "Firebase Storage";
 }
 
+// ---------- 빛으로 보기 배경 (빛의 악보 /lumen/?song=앨범-번호) ----------
+// 앨범 기본(albums.lumenBg) + 곡별(tracks[].lumenBg). 빛의 악보는 곡 것 → 앨범 것 → 앨범 커버 순서로 쓴다.
+// 항목 { url, path, kind: "image" | "video" }. 이미지는 브라우저에서 1920px WebP로 줄이고, 영상(MP4·WebM)은 그대로.
+// 저장 경로 lumen/{앨범ID}-{무작위}.{확장자} (R2, 없으면 Firebase Storage). 개수 제한은 빛의 악보와 같다(최대 10개, 영상 3개).
+// 목록에서 뺀 파일은 [저장]한 뒤에 지우고, 저장하지 않고 [취소]하면 이번에 올린 파일을 지운다.
+const BG_MAX = 10, BG_MAX_VIDEO = 3, BG_VIDEO_MB = 20, BG_IMAGE_PX = 1920;
+const BG_VIDEO_TYPES = { mp4: "video/mp4", webm: "video/webm" };
+const removedBgPaths = new Set();  // 목록에서 뺀 파일 → [저장] 후 삭제
+const uploadedBgPaths = new Set(); // 이번 편집에서 올리고 아직 저장하지 않은 파일
+let bgUpload = uploadAudioFile;    // 로컬 시험(window.__admin)에서만 바꿔 끼운다
+const bgPathsOf = list => (list || []).map(b => b.path).filter(Boolean);
+
+async function shrinkImage(file, max) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale)), h = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  const toBlob = (type, q) => new Promise(res => canvas.toBlob(res, type, q));
+  let blob = await toBlob("image/webp", 0.86);
+  if (!blob || blob.type !== "image/webp") blob = await toBlob("image/jpeg", 0.88); // WebP를 못 만드는 브라우저
+  if (!blob) throw new Error("이미지 변환 실패");
+  return blob;
+}
+
+// box 안에 목록·올리기 버튼을 그리고 { set, get, paths, addFiles }를 돌려준다. onChange(개수)
+function makeBgEditor(box, onChange) {
+  let list = [];
+  box.innerHTML = `
+    <div class="bg-list"></div>
+    <div class="bg-tools">
+      <input type="file" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.mp4,.webm">
+      <button class="btn small bg-add">이미지·영상 올리기</button>
+      <span class="muted bg-status"></span>
+    </div>`;
+  const listEl = box.querySelector(".bg-list"), input = box.querySelector("input");
+  const addBtn = box.querySelector(".bg-add"), status = box.querySelector(".bg-status");
+  const say = text => { status.textContent = text; };
+
+  function render() {
+    listEl.replaceChildren(...list.map((b, i) => {
+      const card = document.createElement("div");
+      card.className = "bg-item";
+      const media = document.createElement(b.kind === "video" ? "video" : "img");
+      if (b.kind === "video") {
+        media.muted = true;
+        media.playsInline = true;
+        media.preload = "metadata";
+        media.src = b.url + "#t=0.5"; // 첫 장면 대신 0.5초 장면을 미리 보기로
+      } else {
+        media.alt = "";
+        media.loading = "lazy";
+        media.src = b.url;
+      }
+      const bar = document.createElement("div");
+      bar.className = "bg-bar";
+      bar.innerHTML = `<span>${i + 1} · ${b.kind === "video" ? "영상" : "이미지"}</span>
+        <button class="btn small" data-a="up" title="앞으로" ${i ? "" : "disabled"}>←</button>
+        <button class="btn small" data-a="down" title="뒤로" ${i < list.length - 1 ? "" : "disabled"}>→</button>
+        <button class="btn small danger" data-a="del" title="빼기">✕</button>`;
+      bar.addEventListener("click", e => {
+        const a = e.target.closest("button")?.dataset.a;
+        if (!a) return;
+        e.preventDefault();
+        if (a === "del") {
+          if (b.path) removedBgPaths.add(b.path);
+          list.splice(i, 1);
+          say("뺐습니다 — [저장]하면 파일도 지웁니다.");
+        } else {
+          const j = a === "up" ? i - 1 : i + 1;
+          [list[i], list[j]] = [list[j], list[i]];
+        }
+        changed();
+      });
+      card.append(media, bar);
+      return card;
+    }));
+    addBtn.disabled = list.length >= BG_MAX;
+  }
+  function changed() {
+    render();
+    onChange?.(list.length);
+  }
+
+  async function addFiles(files) {
+    const albumId = $("f-id").value.trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(albumId)) {
+      say("먼저 앨범 ID(영문·숫자로 시작)를 입력하세요.");
+      return;
+    }
+    const errs = [];
+    let done = 0;
+    for (const [k, file] of files.entries()) {
+      const n = `${k + 1}/${files.length}`;
+      try {
+        if (list.length >= BG_MAX) throw new Error(`배경은 최대 ${BG_MAX}개입니다`);
+        const ext = (file.name.split(".").pop() || "").toLowerCase();
+        const video = /^video\//.test(file.type) || !!BG_VIDEO_TYPES[ext];
+        let blob = file, type;
+        if (video) {
+          type = BG_VIDEO_TYPES[ext] || Object.values(BG_VIDEO_TYPES).find(v => v === file.type);
+          if (!type) throw new Error("영상은 MP4·WebM만 올릴 수 있습니다");
+          if (list.filter(b => b.kind === "video").length >= BG_MAX_VIDEO) throw new Error(`영상은 ${BG_MAX_VIDEO}개까지입니다`);
+          if (file.size > BG_VIDEO_MB * 1024 * 1024) throw new Error(`영상이 ${BG_VIDEO_MB}MB를 넘습니다 (${Math.round(file.size / 1024 / 1024)}MB)`);
+        } else {
+          if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("이미지는 JPG·PNG·WebP만 올릴 수 있습니다");
+          say(`${n} 줄이는 중… (${file.name})`);
+          blob = await shrinkImage(file, BG_IMAGE_PX);
+          type = blob.type;
+        }
+        const fext = { "video/mp4": "mp4", "video/webm": "webm", "image/webp": "webp" }[type] || "jpg";
+        say(`${n} 올리는 중… (${await storageLabel()})`);
+        const rand = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const { url, path } = await bgUpload(`lumen/${albumId}-${rand}.${fext}`, blob, type);
+        uploadedBgPaths.add(path);
+        list.push({ url, path, kind: video ? "video" : "image" });
+        done++;
+        changed();
+      } catch (err) {
+        errs.push(`${file.name}: ${err.message}`);
+      }
+    }
+    say([done && `${done}개 올림 — [저장]을 눌러야 반영됩니다.`, ...errs].filter(Boolean).join(" · "));
+    if (done) setStatus("edit-status", "배경을 올렸습니다. [저장]을 눌러야 앨범에 반영됩니다.", "ok");
+  }
+
+  addBtn.addEventListener("click", e => {
+    e.preventDefault();
+    input.click();
+  });
+  input.addEventListener("change", () => {
+    const files = [...input.files];
+    input.value = "";
+    if (files.length) addFiles(files);
+  });
+  box.addEventListener("dragover", e => {
+    e.preventDefault();
+    box.classList.add("bg-drop");
+  });
+  box.addEventListener("dragleave", () => box.classList.remove("bg-drop"));
+  box.addEventListener("drop", e => {
+    e.preventDefault();
+    box.classList.remove("bg-drop");
+    const files = [...e.dataTransfer.files];
+    if (files.length) addFiles(files);
+  });
+
+  const editor = {
+    set(items) {
+      list = (Array.isArray(items) ? items : []).filter(b => b && b.url)
+        .map(b => ({ url: b.url, path: b.path || "", kind: b.kind === "video" ? "video" : "image" }));
+      say("");
+      changed();
+    },
+    get: () => list.map(b => (b.path ? { url: b.url, path: b.path, kind: b.kind } : { url: b.url, kind: b.kind })),
+    paths: () => bgPathsOf(list),
+    addFiles
+  };
+  box._bg = editor;
+  return editor;
+}
+
+const albumBg = makeBgEditor($("album-bg"));
+
+// [취소]·앨범 삭제 때: 이번 편집에서 올리고 저장하지 않은 배경 파일을 지운다
+async function discardBgUploads() {
+  for (const path of uploadedBgPaths) {
+    try {
+      await deleteAudioFile(path);
+    } catch (err) {
+      console.warn("올린 배경 삭제 실패:", path, err);
+    }
+  }
+  uploadedBgPaths.clear();
+}
+
 // ---------- 인증 ----------
 $("btn-signin").addEventListener("click", async () => {
   try {
@@ -239,6 +420,7 @@ $("btn-import").addEventListener("click", async () => {
 $("btn-new").addEventListener("click", () => openEdit(null));
 $("btn-cancel").addEventListener("click", async () => {
   showHome();
+  await discardBgUploads();
   await refreshList();
 });
 $("btn-add-track").addEventListener("click", e => {
@@ -250,6 +432,8 @@ $("btn-add-track").addEventListener("click", e => {
 function openEdit(albumId) {
   editingId = albumId;
   replacedAudioPaths.clear();
+  removedBgPaths.clear();
+  uploadedBgPaths.clear();
   $("edit-title").textContent = albumId ? `앨범 편집 — ${albumId}` : "새 앨범 추가";
   $("btn-delete").classList.toggle("hidden", !albumId);
   $("f-id").disabled = !!albumId;
@@ -328,6 +512,7 @@ function clearForm() {
   $("f-label").value = "Rebroni Music";
   $("tracks").innerHTML = "";
   $("cover-upload-status").textContent = "";
+  albumBg.set([]);
   updateCoverPreview();
 }
 
@@ -349,6 +534,7 @@ function fillForm(a) {
   $("f-concept-en").value = a.concept?.en || "";
   $("f-story-ko").value = a.story?.ko || "";
   $("f-story-en").value = a.story?.en || "";
+  albumBg.set(a.lumenBg);
   $("tracks").innerHTML = "";
   (a.tracks || []).forEach(t => addTrackRow(t));
   renumberTracks();
@@ -399,7 +585,14 @@ function addTrackRow(t = {}) {
       <input type="checkbox" class="t-unlisted" style="width:auto;" ${t.unlisted ? "checked" : ""}>
       비발매 (게임/비공개용) — 사이트 공개 목록에 노출하지 않음
     </label>
+    <details class="t-bg">
+      <summary>빛으로 보기 배경 (선택 · 비워 두면 앨범 배경) <span class="t-bg-count"></span></summary>
+      <div class="t-bg-box"></div>
+    </details>
   `;
+  const bgCount = div.querySelector(".t-bg-count");
+  div._bg = makeBgEditor(div.querySelector(".t-bg-box"), n => { bgCount.textContent = n ? `— ${n}개` : ""; });
+  div._bg.set(t.lumenBg);
   div.querySelector(".t-del").addEventListener("click", async e => {
     e.preventDefault();
     const audioPath = div.querySelector(".t-audio-path").value.trim();
@@ -412,6 +605,7 @@ function addTrackRow(t = {}) {
         return;
       }
     }
+    div._bg.paths().forEach(path => removedBgPaths.add(path)); // 곡과 함께 뺀 배경은 [저장] 후 삭제
     div.remove();
     renumberTracks();
   });
@@ -563,6 +757,8 @@ function collectForm() {
     if (audioUrl) t.audioUrl = audioUrl;
     if (audioPath) t.audioPath = audioPath;
     if (el.querySelector(".t-unlisted").checked) t.unlisted = true;
+    const bg = el._bg.get();
+    if (bg.length) t.lumenBg = bg;
     return t;
   }).filter(t => t.title);
 
@@ -602,6 +798,8 @@ function collectForm() {
     tracks
     // 향후 커머스 연동 시: productId: "prod_xxx" 필드를 여기에 추가
   };
+  const bg = albumBg.get();
+  if (bg.length) data.lumenBg = bg;
   return { id, data };
 }
 
@@ -627,6 +825,18 @@ $("btn-save").addEventListener("click", async () => {
       }
     }
     replacedAudioPaths.clear();
+    // 빛으로 보기 배경: 목록에서 뺀 파일과 저장에 들지 않은 업로드(제목 없는 곡 등)를 정리
+    const bgInUse = new Set([...bgPathsOf(data.lumenBg), ...data.tracks.flatMap(t => bgPathsOf(t.lumenBg))]);
+    for (const path of new Set([...removedBgPaths, ...uploadedBgPaths])) {
+      if (bgInUse.has(path)) continue;
+      try {
+        await deleteAudioFile(path);
+      } catch (err) {
+        console.warn("배경 파일 삭제 실패:", path, err);
+      }
+    }
+    removedBgPaths.clear();
+    uploadedBgPaths.clear();
     setStatus("edit-status", "저장 완료. 사이트에 바로 반영됩니다.", "ok");
     editingId = id;
     $("f-id").disabled = true;
@@ -641,7 +851,7 @@ $("btn-save").addEventListener("click", async () => {
 
 $("btn-delete").addEventListener("click", async () => {
   if (!editingId) return;
-  if (!confirm(`앨범 "${editingId}"을(를) 삭제합니다. 등록된 음원 파일도 저장소에서 함께 삭제되며, 되돌릴 수 없습니다. 진행할까요?`)) return;
+  if (!confirm(`앨범 "${editingId}"을(를) 삭제합니다. 등록된 음원·빛으로 보기 배경 파일도 저장소에서 함께 삭제되며, 되돌릴 수 없습니다. 진행할까요?`)) return;
   try {
     // 앨범에 등록된 음원 파일 Storage 정리
     const snap = await getDoc(doc(db, "albums", editingId));
@@ -655,7 +865,15 @@ $("btn-delete").addEventListener("click", async () => {
           console.warn("음원 삭제 실패:", t.audioPath, err);
         }
       }
+      for (const path of [...bgPathsOf(snap.data().lumenBg), ...tracks.flatMap(t => bgPathsOf(t.lumenBg))]) {
+        try {
+          await deleteAudioFile(path);
+        } catch (err) {
+          console.warn("배경 파일 삭제 실패:", path, err);
+        }
+      }
     }
+    await discardBgUploads();
     await deleteDoc(doc(db, "albums", editingId));
     showHome();
     await refreshList();
@@ -1721,3 +1939,8 @@ function esc(s) {
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function escAttr(s) { return esc(s); }
+
+// 로컬 시험용(localhost에서만): 저장하지 않고 폼 채우기·읽기, 배경 업로드를 가짜로 바꿔 끼우기
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  window.__admin = { fillForm, collectForm, addTrackRow, shrinkImage, setBgUpload: fn => { bgUpload = fn; } };
+}

@@ -1,10 +1,10 @@
-// Cloudflare Pages Function — GET /media/{tracks|meditate}/파일명
-// Cloudflare R2 버킷(바인딩 이름 MEDIA)에 저장된 음원을 같은 도메인에서 내려준다.
+// Cloudflare Pages Function — GET /media/{tracks|meditate|lumen}/파일명
+// Cloudflare R2 버킷(바인딩 이름 MEDIA)에 저장된 음원(·빛의 악보 배경 이미지·영상 lumen/)을 같은 도메인에서 내려준다.
 // - <audio>가 보내는 Range 요청(부분 전송, 206)을 지원 → 탐색·스트리밍 가능
 // - R2는 다운로드 트래픽 요금이 없다. 바인딩이 없으면 404
 // 업로드·삭제는 /api/media (관리자 전용)
 
-const ALLOWED = /^(tracks|meditate)\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/;
+const ALLOWED = /^(tracks|meditate|lumen)\/[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/;
 
 const BASE_HEADERS = {
   "Access-Control-Allow-Origin": "*", // 공개 음원 (외부 게임 등 /api/tracks 이용처에서도 재생)
