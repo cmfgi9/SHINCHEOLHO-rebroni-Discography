@@ -6,7 +6,9 @@
   const fmt = (t) => { t = Math.max(0, t || 0); return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };
   const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
-  /* ---------- 재생 ---------- */
+  /* ---------- 재생 ----------
+   * 두 가지: 풀어 둔 소리(AudioBuffer — 내 파일, 빛 파일이 없는 발매곡)와 받으면서 듣기(<audio> — 빛 파일이 있는 발매곡).
+   * 받으면서 들으면 곡을 통째로 받아 풀 때까지 기다리지 않는다. 시각은 <audio>의 currentTime을 화면 시계로 매끄럽게 이어 쓴다 */
   class Player {
     constructor() {
       this.ctx = new AudioContext();
@@ -15,11 +17,59 @@
       this.recDest = this.ctx.createMediaStreamDestination();
       this.gain.connect(this.recDest);
       this.buffer = null; this.src = null; this.offset = 0; this.playing = false; this.onended = null;
+      this.el = null; this.dur = 0; this.onstate = null;
     }
-    get duration() { return this.buffer ? this.buffer.duration : 0; }
-    load(buf) { this.pause(); this.buffer = buf; this.offset = 0; }
+    get duration() { return this.el ? this.dur : this.buffer ? this.buffer.duration : 0; }
+    get streaming() { return !!this.el; }
+    load(buf) { this.pause(); this._unstream(); this.buffer = buf; this.offset = 0; }
+    stream(url, dur) {
+      this.pause();
+      this.buffer = null; this.offset = 0; this.dur = dur; this._t = null;
+      if (!this.el) { // 한 번 만든 것을 계속 쓴다 — 휴대폰은 한 번 허락받은 <audio>로 다음 곡도 이어 틀 수 있다
+        const el = (this.audio = this.audio || new Audio());
+        el.preload = 'auto';
+        el.addEventListener('ended', () => {
+          if (this.el !== el || !this.playing) return;
+          this.playing = false; this.offset = this.dur;
+          this.onended && this.onended();
+        });
+        el.addEventListener('pause', () => { // 전화·이어폰 빼기 등으로 기기가 멈췄을 때
+          if (this.el !== el || !this.playing || el.ended) return;
+          this.offset = el.currentTime; this.playing = false;
+          this.onstate && this.onstate();
+        });
+        for (const ev of ['waiting', 'playing', 'seeked']) el.addEventListener(ev, () => { this._t = null; this.onstate && this.onstate(); });
+      }
+      this.el = this.audio;
+      this.el.src = url;
+      this.el.load();
+    }
+    _unstream() {
+      if (!this.el) return;
+      const el = this.el;
+      this.el = null;
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    }
+    // 받는 중이라 소리가 멎었는지
+    get stalled() { const el = this.el; return !!el && this.playing && (el.readyState < 3 || el.seeking); }
+    // 틀었으면 true. 받으면서 들을 때 브라우저가 저절로 트는 것을 막으면 false — 한 번 눌러야 한다
     play() {
-      if (!this.buffer || this.playing) return;
+      if (this.el) {
+        if (this.playing) return Promise.resolve(true);
+        this.ctx.resume(); // 딸깍 소리 등 효과음용
+        if (this.offset >= this.dur - 0.05) this.offset = 0;
+        if (Math.abs(this.el.currentTime - this.offset) > 0.02) this.el.currentTime = this.offset;
+        this.playing = true; this._t = null;
+        const el = this.el;
+        return Promise.resolve(el.play()).then(() => true, (e) => {
+          if (this.el === el && this.playing) { this.playing = false; this.onstate && this.onstate(); }
+          if (e && e.name !== 'AbortError') console.warn('[lumen] 재생', e.name);
+          return false;
+        });
+      }
+      if (!this.buffer || this.playing) return Promise.resolve(!!this.playing);
       this.ctx.resume();
       if (this.offset >= this.duration - 0.05) this.offset = 0;
       const s = this.ctx.createBufferSource();
@@ -35,15 +85,23 @@
           this.onended && this.onended();
         }
       };
+      return Promise.resolve(true);
     }
     pause() {
       if (!this.playing) return;
+      if (this.el) { this.offset = this.time(); this.playing = false; this.el.pause(); return; }
       this.offset = this.time(true);
       const s = this.src;
       this.src = null; this.playing = false;
       try { s.stop(); } catch (e) { /* 이미 멈춤 */ }
     }
     seek(t) {
+      if (this.el) {
+        this.offset = Math.max(0, Math.min(this.dur, t));
+        this.el.currentTime = this.offset;
+        this._t = null;
+        return;
+      }
       const was = this.playing;
       this.pause();
       this.offset = Math.max(0, Math.min(this.duration, t));
@@ -51,6 +109,15 @@
     }
     time(raw) {
       if (!this.playing) return this.offset;
+      if (this.el) { // currentTime은 브라우저마다 띄엄띄엄 바뀐다 — 화면 시계로 이어 가며 조금씩 당겨 맞춘다
+        const el = this.el, ct = el.currentTime, now = performance.now() / 1000;
+        if (!this._t || this.stalled || el.paused) { this._t = { at: now, t: ct }; return Math.min(this.dur, ct); }
+        let t = this._t.t + Math.min(0.25, now - this._t.at) * (el.playbackRate || 1);
+        const err = ct - t;
+        t = Math.abs(err) > 0.15 ? ct : t + err * 0.08;
+        this._t = { at: now, t };
+        return Math.max(0, Math.min(this.dur, t));
+      }
       let t = this.ctx.currentTime - this.startAt;
       if (!raw) t -= this.ctx.outputLatency || this.ctx.baseLatency || 0;
       return Math.max(0, Math.min(this.duration, t));
@@ -66,6 +133,11 @@
   // fresh = 새 곡을 고르는 중(넣은 가사는 다음 곡 것), released = 지금 곡이 발매곡이면 그 곡, bgFrom = 배경이 온 곳('user' | 'cover' | null)
   const st = { A: null, base: null, fix: null, voice: null, name: '', key: '', lines: [], timed: false, pending: null, recorder: null, tap: null, fresh: false, released: null, bgFrom: null, stems: new Map(), band: null, pendStems: null, full: null };
   const DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  /* 듣는 사람에게: 앨범의 [빛으로 보기](?song=앨범-번호)로 들어오면 곡을 바로 열어 빛으로 들려준다.
+   * 만드는 도구(파일·영상 만들기·손짓 기록·듣기 고치기·스템)는 숨기고, 다음 곡·공유를 둔다 */
+  const SONG_ID = (new URLSearchParams(location.search).get('song') || '').match(/^[a-z0-9]{1,12}-\d{1,3}$/i);
+  const LISTEN = !!SONG_ID;
+  if (LISTEN) document.body.classList.add('listen');
   if (DEV) window.__lumen = { player, vis, st, loadVoice: (f, n) => loadVoice(f, n), loadAudio: (f, n) => loadAudio(f, n), routeFiles: (f) => routeFiles(f) }; // 개발 확인용 (localhost에서만)
 
   /* 곡별 가사 저장 (이 기기에만) — 키: 파일 이름(발매곡은 앨범-번호)|길이(초), 최대 200곡 */
@@ -131,17 +203,43 @@
   }
 
   /* 발매곡: 음원·가사·커버를 사이트에서 받아 온다. 배경을 직접 골랐으면 그대로 두고, 감상과 지문 카드만 연다(영상 만들기는 내 파일로만 — exportLocked) */
-  const picker = new MV.SongPicker($('#songDlg'), (song) => loadReleased(song));
+  const picker = new MV.SongPicker($('#songDlg'), (song) => loadReleased(song, LISTEN));
   function openPicker() {
     $('#songDlg .cov').hidden = st.bgFrom !== 'user';
     picker.open(st.released && st.released.id); // 방금 들은 곡을 표시해 준다
   }
   $('#slotSong').addEventListener('click', openPicker);
-  function loadReleased(song) {
+  function loadReleased(song, autoplay) {
+    hideNext();
     if (st.bgFrom !== 'user' || $('#useCover').checked) loadCover(song.cover);
     $('#useCover').checked = false;
-    return openSong({ label: song.title, name: song.title, key: song.id, released: song, lyrics: song.lyrics, read: (setP) => fetchSong(song.url, setP), fail: '음원을 받지 못했어요. 연결을 확인하고 다시 골라 주세요 · Could not load this song' });
+    if (LISTEN) { // 주소도 지금 곡으로 — 그대로 복사해 나눌 수 있게. 여는 동안은 카드에 이 곡을
+      fillCard(song, '');
+      history.replaceState(null, '', '?song=' + song.id);
+      document.title = `${song.title} · 빛의 악보 Lumen Score`;
+      $('#introBack').href = `../music/#${song.id}`;
+    }
+    return openSong({ label: song.title, name: song.title, key: song.id, released: song, lyrics: song.lyrics, autoplay, read: (setP) => fetchSong(song.url, setP), fail: '음원을 받지 못했어요. 연결을 확인하고 다시 골라 주세요 · Could not load this song' });
   }
+  /* 빛 파일(light/{앨범-번호}.lum): 발매곡을 미리 들어 둔 분석. 있으면 음원을 통째로 받아 풀지 않고 받으면서 바로 듣는다.
+   * index.json의 src가 지금 등록된 음원 주소와 같을 때만 쓴다(음원을 새로 올리면 주소의 ?v=가 바뀐다) */
+  let lightIdx = null;
+  const lightIndex = () => lightIdx || (lightIdx = fetch('light/index.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+  async function fetchLight(song) {
+    if (typeof DecompressionStream !== 'function' || !song.src) return null;
+    const e = (await lightIndex())[song.id];
+    if (!e || e.src !== song.src) return null;
+    try {
+      const r = await fetch(`light/${song.id}.lum?v=${e.v}`);
+      if (!r.ok) return null;
+      const raw = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+      const A = MV.unpackLight(raw);
+      return Math.abs(A.duration - e.d) < 0.01 ? A : null;
+    } catch (err) { console.warn('[lumen] 빛 파일', song.id, err); return null; }
+  }
+  if (LISTEN) lightIndex(); // 곡 목록을 읽는 동안 미리
+  // 받으면서 들어도 옮긴 자리가 정확한 형식만 (mp3는 브라우저가 자리를 어림해 그림과 어긋난다)
+  const streamable = (url) => !/\.mp3(\?|#|$)/i.test(url);
   async function fetchSong(url, setP) {
     setP(0, '음원을 받는 중 · Downloading');
     const r = await fetch(url);
@@ -158,7 +256,7 @@
 
   let songJob = 0;
   const STALE = new Error('다른 곡을 골랐음');
-  // src = { label, name, key, read(setP) → ArrayBuffer, fail, released, lyrics }
+  // src = { label, name, key, read(setP) → ArrayBuffer, fail, released, lyrics, autoplay }
   async function openSong(src) {
     const job = ++songJob;
     st.fresh = true;
@@ -176,19 +274,40 @@
       if (label) pr.querySelector('.label').textContent = label;
     };
     try {
-      const bytes = await src.read(setP);
-      p0 = p1; p1 = 1;
-      setP(0, '음원을 여는 중 · Decoding');
-      const buf = await player.ctx.decodeAudioData(bytes);
-      const t0 = performance.now();
-      const A = await MV.analyze(buf, setP);
-      console.info('[lumen] 분석', Math.round(performance.now() - t0), 'ms', { bpm: A.bpm, key: A.key.name, notes: A.notes.length, sections: A.sections.length });
-      player.load(buf);
+      // 발매곡에 빛 파일이 있으면 그것으로 바로. 박을 손으로 고쳐 둔 곡·함께 넣은 스템이 있으면 원곡을 통째로 듣는다
+      let A = null;
+      if (src.released && !st.pendStems) {
+        setP(0, '빛을 받는 중 · Loading light');
+        A = await fetchLight(src.released);
+        setP(0);
+        if (A && fixStore.get(src.key + '|' + Math.round(A.duration))) A = null;
+      }
+      if (A && streamable(src.released.url)) {
+        player.stream(src.released.url, A.duration);
+        console.info('[lumen] 빛 파일', src.key, { bpm: A.bpm, key: A.key.name, notes: A.notes.length, sections: A.sections.length });
+      } else if (A) { // mp3: <audio>로는 옮긴 자리가 수백 ms 어긋난다 — 통째로 받아 풀되, 듣는 시간(분석)은 건너뛴다
+        p1 = 0.95;
+        const bytes = await src.read(setP);
+        setP(1, '음원을 여는 중 · Decoding');
+        const buf = await player.ctx.decodeAudioData(bytes);
+        setP(1); // 그사이 다른 곡을 골랐으면 여기서 그만
+        player.load(buf);
+        console.info('[lumen] 빛 파일(풀어 둔 소리)', src.key);
+      } else {
+        const bytes = await src.read(setP);
+        p0 = p1; p1 = 1;
+        setP(0, '음원을 여는 중 · Decoding');
+        const buf = await player.ctx.decodeAudioData(bytes);
+        const t0 = performance.now();
+        A = await MV.analyze(buf, setP);
+        console.info('[lumen] 분석', Math.round(performance.now() - t0), 'ms', { bpm: A.bpm, key: A.key.name, notes: A.notes.length, sections: A.sections.length });
+        player.load(buf);
+      }
       st.base = A;
       st.voice = null;
       dropBand();
       st.name = src.name;
-      st.key = src.key + '|' + Math.round(buf.duration);
+      st.key = src.key + '|' + Math.round(A.duration);
       st.released = src.released || null;
       st.fresh = false;
       st.fix = fixStore.get(st.key);
@@ -203,8 +322,10 @@
       else { $('#lyricsText').value = ''; applyLyrics([], false); }
       markSlot('#slotLyrics', null);
       updExportLock();
-      showHud();
+      setMedia(src.released);
       if (st.pendStems) loadStems(st.pendStems);
+      else if (!LISTEN) restoreStems();
+      if (src.autoplay) startPlay(); else showHud();
     } catch (e) {
       if (job !== songJob) return;
       console.error(e);
@@ -311,7 +432,7 @@
   }
   function applyFormat() {
     const f = resolvedFormat(), [w, h] = FORMATS[f];
-    vis.setAspect(w / h);
+    vis.setAspect(LISTEN && format === 'auto' ? 0 : w / h); // 듣기만 할 때는 영상 비율에 맞출 필요 없이 창 가득
     const o = $('#fmtSel option[value="auto"]');
     if (o) o.textContent = `자동 (${f}) · Auto`;
     const rb = $('.tools [data-act="record"] .en');
@@ -456,6 +577,37 @@
   let bandJob = 0;
   const stat = (text, p = 0) => { const el = $('#bandStat'); el.hidden = !text; if (text) { el.querySelector('span').textContent = text; el.querySelector('i').style.width = (p * 100).toFixed(1) + '%'; } };
   function dropBand() { bandJob++; st.stems = new Map(); st.band = null; bandOff.clear(); stat(''); updBandUI(); }
+  /* 빛 파일로 연 발매곡은 그림에 쓸 것만 들어 있다 — 박 고치기·보컬 파일·스템에는 원곡을 통째로 들은 분석이 있어야 해서 그때 듣는다.
+   * 듣는 동안에도 곡은 그대로 이어지고, 다 들으면 같은 자리에서 풀어 둔 소리로 바꿔 탄다 */
+  let fullJob = null;
+  function ensureFull() {
+    if (!st.base || !st.base.light) return Promise.resolve(true);
+    if (fullJob) return fullJob;
+    const song = st.released, key = st.key;
+    const say = (p) => { if (st.key !== key) throw STALE; stat('원곡을 자세히 듣는 중 · Listening closely', p); };
+    fullJob = (async () => {
+      try {
+        const had = player.buffer; // 빛 파일 + 풀어 둔 소리(mp3)면 받을 것 없이 듣기만
+        const buf = had || (await player.ctx.decodeAudioData(await fetchSong(song.url, (p) => say(0.25 * p))));
+        say(0.25);
+        const A = await MV.analyze(buf, (p) => say(0.25 + 0.75 * p));
+        if (st.key !== key) return false;
+        if (!had) {
+          const t = player.time(), was = player.playing;
+          player.load(buf);
+          player.seek(t);
+          if (was) player.play();
+        }
+        st.base = A;
+        refreshAnalysis();
+        return true;
+      } catch (e) {
+        if (st.key === key) { console.error('[lumen] 원곡 듣기', e); toast('원곡을 받지 못했어요. 연결을 확인해 주세요 · Could not load the song'); }
+        return false;
+      } finally { if (st.key === key) stat(''); fullJob = null; }
+    })();
+    return fullJob;
+  }
   async function loadStems(files) {
     const pick = new Map();
     for (const f of files) { const r = isAudio(f) && MV.stemOf(f.name); if (r) pick.set(r, f); }
@@ -467,6 +619,7 @@
     }
     st.pendStems = null;
     markSlot('#slotStems', null);
+    if (!(await ensureFull())) return;
     const job = ++bandJob, n = pick.size, fail = [], long = [];
     updBandUI();
     let i = 0;
@@ -486,6 +639,10 @@
       }
       i++;
     }
+    await finishBand(job, [long.length && `길이가 원곡과 달라 뺐어요: ${long.join(', ')}`, fail.length && `읽지 못했어요: ${fail.join(', ')}`]);
+  }
+  // 들은 스템(st.stems)으로 악기마다의 빛을 얹는다. kept = 이 기기에 기억해 둔 것을 다시 켠 것
+  async function finishBand(job, notes, kept) {
     const band = st.stems.size ? await MV.makeBand([...st.stems.values()], player.buffer, st.base) : null;
     if (job !== bandJob) return;
     bandJob++; // 다 들었다
@@ -493,9 +650,58 @@
     st.band = band && band.parts.some((p) => !p.quiet) ? band : null;
     if (st.band && st.band.get('vox')) st.voice = null; // 스템의 보컬이 대신한다
     refreshAnalysis();
-    const msg = [st.band ? `악기 ${st.band.parts.filter((p) => !p.quiet).length}가지가 제 빛을 냅니다 · Each instrument has its light` : '스템에서 들리는 악기를 찾지 못했어요 · Nothing audible in the stems',
-      long.length && `길이가 원곡과 달라 뺐어요: ${long.join(', ')}`, fail.length && `읽지 못했어요: ${fail.join(', ')}`].filter(Boolean);
+    const n = st.band ? st.band.parts.filter((p) => !p.quiet).length : 0;
+    const msg = [!st.band ? '스템에서 들리는 악기를 찾지 못했어요 · Nothing audible in the stems'
+      : kept ? `지난번에 넣은 스템으로 악기 ${n}가지가 제 빛을 냅니다 · Stems restored` : `악기 ${n}가지가 제 빛을 냅니다 · Each instrument has its light`, ...notes].filter(Boolean);
     toast(msg.join(' / '));
+    if (st.band && !kept) stemShelf.put(st.key, [...st.stems.values()]);
+  }
+  /* 스템 기억: 들은 결과(악기마다 읽어 낸 음·세기·타격 — 소리 파일은 아님)를 이 기기의 IndexedDB(rebroni-lumen)에 곡 키로 남겨,
+   * 같은 곡을 다시 열면 듣지 않고 바로 켠다. 최근 6곡까지, [스템 빼기]로 지운다 */
+  const stemShelf = {
+    MAX: 6,
+    db: null,
+    open() {
+      if (!window.indexedDB) return Promise.reject(new Error('IndexedDB 없음'));
+      return this.db || (this.db = new Promise((ok, no) => {
+        const r = indexedDB.open('rebroni-lumen', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('stems', { keyPath: 'k' }).createIndex('t', 't');
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => no(r.error);
+      }).catch((e) => { this.db = null; throw e; }));
+    },
+    async run(mode, fn) {
+      const db = await this.open();
+      return new Promise((ok, no) => {
+        const tx = db.transaction('stems', mode), q = fn(tx.objectStore('stems'));
+        tx.oncomplete = () => ok(q && q.result);
+        tx.onerror = tx.onabort = () => no(tx.error);
+      });
+    },
+    get(k) { return this.run('readonly', (s) => s.get(k)).catch(() => null); },
+    del(k) { return this.run('readwrite', (s) => s.delete(k)).catch(() => {}); },
+    put(k, stems) {
+      // 보컬 방식으로 들은 것(V)은 멜로디에 쓰는 것만 — 강약 격자 등은 다시 쓰지 않는다
+      const slim = (S) => (!S.V ? S : Object.assign({}, S, { V: (({ pitch, conf, notes, phrases, pitchRange, fpsP, offP, duration }) => ({ pitch, conf, notes, phrases, pitchRange, fpsP, offP, duration }))(S.V) }));
+      return this.run('readwrite', (s) => {
+        s.put({ k, t: Date.now(), stems: stems.map(slim) });
+        const cnt = s.count();
+        cnt.onsuccess = () => { // 오래된 곡부터 지워 MAX곡만
+          let extra = cnt.result - this.MAX;
+          if (extra <= 0) return;
+          s.index('t').openKeyCursor().onsuccess = (e) => { const c = e.target.result; if (c && extra-- > 0) { s.delete(c.primaryKey); c.continue(); } };
+        };
+      }).catch((e) => console.warn('[lumen] 스템 기억', e));
+    },
+  };
+  async function restoreStems() {
+    const key = st.key, kept = await stemShelf.get(key);
+    if (!kept || !kept.stems || !kept.stems.length || st.key !== key || st.stems.size || st.pendStems || !$('#bandStat').hidden) return;
+    if (!(await ensureFull()) || st.key !== key) return; // 빛 파일로 연 발매곡이면 원곡을 먼저
+    const job = ++bandJob;
+    stat('지난번에 넣은 스템을 켜는 중 · Restoring stems', 0.5);
+    st.stems = new Map(kept.stems.map((S) => [S.role, S]));
+    await finishBand(job, [], true);
   }
   function updBandUI() {
     const box = $('#bandChips'), B = st.band, busy = !$('#bandStat').hidden, on = B ? B.parts.filter((p) => !p.quiet) : [], rest = !dir.on && (vis.preset === 'score' || vis.preset === 'archive');
@@ -521,7 +727,7 @@
     updShow();
   });
   $('#bandAdd').addEventListener('click', () => $('#slotStems input').click());
-  $('#bandOff').addEventListener('click', () => { if (st.export || st.recorder) return; dropBand(); refreshAnalysis(); });
+  $('#bandOff').addEventListener('click', () => { if (st.export || st.recorder) return; dropBand(); refreshAnalysis(); stemShelf.del(st.key); });
   let bandTick = 0;
   function tickBand(t) { // 메뉴가 열려 있을 때만: 지금 들리는 악기의 점이 밝아진다
     if (!st.band || $('#layersPop').hidden || bandTick++ & 1) return;
@@ -626,8 +832,9 @@
     $('#lisVoxName').textContent = vs ? '넣어 둔 스템의 보컬에서 멜로디를 듣고 있어요 · Using the vocal stem' : st.voice ? st.voice.name + ' — 음표 ' + A.notes.length + '개' : 'Suno 스템의 Vocals를 넣으면 멜로디가 훨씬 정확해집니다. 소리는 원곡 그대로예요.';
     $('#lisStatus').textContent = msg || (A.hasBeat ? beatWord(A) : '박을 찾지 못했어요. 박이 있는 곡이면 위를 눌러 알려 주세요 · No clear beat');
   }
-  function openListen() {
+  async function openListen() {
     if (!st.A || st.export || st.recorder) return;
+    if (st.base.light) { $('#layersPop').hidden = true; if (!(await ensureFull())) return; }
     lisTaps = [];
     updListen();
     syncPlayBtn();
@@ -728,6 +935,7 @@
   function showHud() {
     $('#intro').classList.add('gone');
     $('#hud').hidden = false;
+    updListenTools();
     $('#songName').textContent = st.name;
     const A = st.A;
     updSongInfo();
@@ -737,9 +945,15 @@
     drawTimeline();
     poke();
   }
-  function syncPlayBtn() { for (const b of ['#btnPlay', '#lisPlay']) $(b).classList.toggle('on', player.playing); }
+  function syncPlayBtn() {
+    for (const b of ['#btnPlay', '#lisPlay']) $(b).classList.toggle('on', player.playing);
+    if (LISTEN) keepAwake(player.playing);
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = player.playing ? 'playing' : 'paused';
+  }
+  player.onstate = () => syncPlayBtn(); // 기기가 멈췄거나(전화 등) 받는 중
   function toggle() {
     if (!st.A) return;
+    hideNext();
     player.playing ? player.pause() : player.play();
     if (!player.playing && gRec) setGestRec(false);
     syncPlayBtn();
@@ -749,7 +963,7 @@
     if (gRec) setGestRec(false);
     if (st.tap) finishTap();
     if (st.recorder) stopRecord();
-    else if (!st.tap && !lisDlg.open) offerPoster(); // 곡이 끝나면 지문 카드를 권한다
+    else if (!st.tap && !lisDlg.open) (nextSong() ? offerNext() : offerPoster()); // 곡이 끝나면 다음 곡(듣는 사람)이나 지문 카드를 권한다
   };
   $('#btnPlay').addEventListener('click', toggle);
 
@@ -762,6 +976,9 @@
     if (act === 'layers') { const p = $('#layersPop'); panel.hide(); p.hidden = !p.hidden; b.classList.toggle('on', !p.hidden); if (p.hidden && legend.wait) showLegend(); }
     if (act === 'record') (CAN_EXPORT ? startExport() : startRecord());
     if (act === 'poster') openPoster();
+    if (act === 'songs') openPicker();
+    if (act === 'next') playNext();
+    if (act === 'share') shareSong();
     if (act === 'gesture') setGestRec(!gRec);
     if (act === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     if (act === 'new') {
@@ -794,7 +1011,7 @@
   }
   /* ---------- 프리셋: 한 번에 고르는 화면 구성 ----------
    * 그림 층만 바꾸고, 공감각·밝은 곳 피하기·배경 흐리게(스타일)는 그대로 둔다. 고른 구성은 이 기기에 기억(rebroni-lumen-scene). */
-  const SCENE_KEY = 'rebroni-lumen-scene';
+  const SCENE_KEY = LISTEN ? 'rebroni-lumen-listen' : 'rebroni-lumen-scene'; // 듣는 사람은 만드는 도구의 구성과 따로 기억
   const PRESETS = {
     cosmos: { cosmos: true, ring: false, nebula: false, fluid: false, terrain: false, melody: true, harmony: true, rhythm: true, lyrics: true, particles: true },
     nebula: { cosmos: false, ring: false, nebula: true, fluid: false, terrain: false, melody: true, harmony: false, rhythm: true, lyrics: true, particles: true },
@@ -900,9 +1117,9 @@
     if (saved && DENS.includes(saved.scorePick)) scoreOpt.pick = saved.scorePick;
     if (saved && MV.MOTIONS.includes(saved.motion)) vis.motion.mode = saved.motion;
     if (saved && LIGHTS.includes(saved.bgLight)) vis.bgLight = saved.bgLight;
-    dir.on = !!(saved && saved.director);
+    dir.on = saved ? !!saved.director : LISTEN; // 처음 듣는 사람에게는 빛의 연출가가 구간마다 장면을 바꿔 준다
     vis.scoreDensity = vis.preset === 'score' && DENS.includes(saved.scoreDensity) ? saved.scoreDensity : defaultDens();
-  } catch (e) { /* 처음 */ }
+  } catch (e) { /* 처음 */ dir.on = LISTEN; }
   if (!MV.Fluid.supported()) { // WebGL2를 못 쓰는 기기: 유체 자리에 성운
     for (const el of document.querySelectorAll('[data-fluid-note]')) el.textContent = '이 기기는 성운으로 대신 · Nebula fallback';
   }
@@ -1088,10 +1305,10 @@
 
   // 끌어다 놓기
   let dragDepth = 0;
-  addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('#dropHint').hidden = false; });
+  addEventListener('dragenter', (e) => { e.preventDefault(); if (LISTEN) return; dragDepth++; $('#dropHint').hidden = false; });
   addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#dropHint').hidden = true; } });
   addEventListener('dragover', (e) => e.preventDefault());
-  addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('#dropHint').hidden = true; dropped(e.dataTransfer).then(routeFiles); });
+  addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('#dropHint').hidden = true; if (!LISTEN) dropped(e.dataTransfer).then(routeFiles); });
   // 폴더째 놓아도 그 안의 파일을 꺼낸다 (한 겹 안쪽 폴더까지)
   async function dropped(dt) {
     const flat = [...dt.files], ents = [...(dt.items || [])].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
@@ -1538,6 +1755,101 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 9000);
   }
 
+  /* ---------- 듣는 사람에게 ----------
+   * ?song=앨범-번호로 들어오면 곡을 찾아 카드(커버·제목)를 보이며 빛 파일을 받고, 곧바로 튼다.
+   * 브라우저가 저절로 트는 것을 막으면 카드의 [빛으로 듣기]를 한 번 누르면 된다. 곡이 끝나면 같은 앨범의 다음 곡으로 */
+  const card = $('#lcard');
+  function fillCard(song, msg) {
+    card.hidden = false;
+    const img = card.querySelector('img');
+    img.hidden = !song || !song.cover;
+    if (song && song.cover && img.src !== song.cover) img.src = song.cover;
+    card.querySelector('[data-c="album"]').textContent = song ? song.album : '';
+    card.querySelector('[data-c="title"]').textContent = song ? song.title : '';
+    card.querySelector('.lmsg').textContent = msg || '';
+    $('#lplay').hidden = true;
+    $('#lpick').hidden = !!song;
+  }
+  async function startPlay() {
+    const key = st.key, ok = await player.play();
+    if (st.key !== key) return; // 그사이 다른 곡을 열었다
+    syncPlayBtn();
+    if (ok) { showHud(); return; }
+    // 저절로 틀지 못했다: 카드에 [빛으로 듣기]
+    $('#intro').classList.remove('gone');
+    $('#hud').hidden = true;
+    $('#progress').hidden = true;
+    fillCard(st.released, '');
+    $('#lplay').hidden = false;
+    $('#lplay').focus({ preventScroll: true });
+  }
+  $('#lplay').addEventListener('click', () => { $('#lplay').hidden = true; startPlay(); });
+  $('#lpick').addEventListener('click', openPicker);
+  const nextSong = () => (LISTEN && st.released ? picker.after(st.released.id) : null);
+  function playNext() { const n = nextSong(); if (n) { hideNext(); loadReleased(n, true); } }
+  // 다음 곡 알림: 8초 뒤 저절로 넘어간다. 다시 듣기·지문 카드·✕를 누르면 머문다
+  const nx = { el: $('#nextToast'), timer: 0, left: 0 };
+  function offerNext() {
+    const n = nextSong();
+    nx.el.querySelector('b').textContent = n.title;
+    nx.el.hidden = false;
+    nx.left = 8;
+    const tick = () => {
+      nx.el.querySelector('[data-n="go"] i').textContent = nx.left;
+      if (nx.left-- <= 0) playNext(); else nx.timer = setTimeout(tick, 1000);
+    };
+    clearTimeout(nx.timer);
+    tick();
+  }
+  function hideNext() { clearTimeout(nx.timer); nx.el.hidden = true; }
+  nx.el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-n]');
+    if (!b) return;
+    hideNext();
+    if (b.dataset.n === 'go') playNext();
+    if (b.dataset.n === 'poster') openPoster();
+  });
+  async function shareSong() {
+    const s = st.released;
+    if (!s) return;
+    const url = `${location.origin}${location.pathname}?song=${s.id}`, title = `${s.title} · 빛의 악보 Lumen Score`;
+    if (navigator.share) {
+      try { await navigator.share({ title, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast('주소를 복사했어요 · Link copied'); } catch (e) { toast('이 주소로 나눠 주세요 · Share this link: ' + url); }
+  }
+  function updListenTools() {
+    const b = document.querySelector('.tools [data-act="next"]');
+    if (b) b.disabled = !nextSong();
+  }
+  // 잠금 화면·이어폰 단추 (안드로이드 등). 받으면서 듣는 발매곡에서 잘 보인다
+  function setMedia(song) {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = song && window.MediaMetadata
+        ? new MediaMetadata({ title: song.title, artist: song.artist || 'SHINCHEOLHO-rebroni', album: song.album, artwork: song.cover ? [{ src: song.cover, sizes: '512x512' }] : [] })
+        : null;
+    } catch (e) { /* 지원 안 함 */ }
+  }
+  if ('mediaSession' in navigator) {
+    const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch (e) { /* 지원 안 함 */ } };
+    h('play', () => { if (st.A && !player.playing) toggle(); });
+    h('pause', () => { if (player.playing) toggle(); });
+    h('seekto', (d) => { if (st.A && d.seekTime != null) player.seek(d.seekTime); });
+    h('previoustrack', () => { if (st.A) player.seek(0); });
+    h('nexttrack', LISTEN ? () => playNext() : null);
+  }
+  // 보는 동안 화면이 꺼지지 않게 (듣는 사람 모드에서 재생 중일 때만)
+  let wake = null, wakeWant = false;
+  async function keepAwake(on) {
+    wakeWant = on;
+    if (!navigator.wakeLock) return;
+    if (on && !wake && document.visibilityState === 'visible') {
+      try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); if (!wakeWant) keepAwake(false); } catch (e) { /* 거절 */ }
+    } else if (!on && wake) { wake.release().catch(() => {}); wake = null; }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && wakeWant) keepAwake(true); });
+
   /* ---------- 그리기 반복 ---------- */
   let lastFrame = performance.now(), tlTick = 0, frameErrs = 0;
   const mainCtx = vis.ctx;
@@ -1562,6 +1874,7 @@
     }
     if (lisDlg.open) tickListen(t);
     if (st.A && (tlTick++ & 3) === 0) {
+      bufTick(now);
       drawTimeline();
       panel.tick(t);
       tickBand(t);
@@ -1570,9 +1883,26 @@
     }
   }
   requestAnimationFrame(loop);
+  // 받으면서 듣다가 소리가 멎으면(연결이 느림) 0.6초 뒤 위에 '받는 중'
+  let stallAt = 0;
+  function bufTick(now) {
+    const on = player.stalled;
+    stallAt = on ? stallAt || now : 0;
+    $('#bufStat').hidden = !(on && now - stallAt > 600);
+  }
   addEventListener('resize', drawTimeline);
   // 사진 고르는 창 등에서 돌아오면 크기를 다시 맞춘다 (가려진 사이 크기 변화를 놓쳤을 수 있음)
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { vis.resize(); drawTimeline(); } });
+
+  if (LISTEN) (async () => {
+    fillCard(null, '곡을 찾는 중 · Finding the song');
+    $('#lpick').hidden = true;
+    let song = null;
+    try { song = await picker.find(SONG_ID[0]); } catch (e) { console.error('[lumen] 곡 찾기', e); }
+    if (!song) { fillCard(null, '이 곡을 찾지 못했어요. 앨범에서 골라 주세요 · Song not found'); return; }
+    fillCard(song, '');
+    loadReleased(song, true);
+  })();
 
   /* 개발 확인용 (localhost에서만): ?audio=…&bg=…&lrc=… (같은 서버의 파일) */
   const q = DEV ? new URLSearchParams(location.search) : new URLSearchParams();

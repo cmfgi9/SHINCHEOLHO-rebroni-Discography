@@ -253,6 +253,11 @@ async function main() {
           ? `<button class="tbtn tbtn-secondary yt-play" data-track="${a.id}-${t.no}" data-ytid="${escapeHtml(ytId)}" aria-expanded="false">Play</button>`
           : "";
 
+        // 빛으로 보기: 사이트에 음원이 있는 곡을 빛의 악보에서 바로 연다
+        const lightBtn = t.audioUrl
+          ? `<a href="${siteUrl("lumen/")}?song=${encodeURIComponent(`${a.id}-${t.no}`)}" class="tbtn tbtn-secondary tbtn-light" title="빛의 악보에서 이 곡을 빛으로 보며 듣기 · Watch this song as light">✦ 빛으로 보기</a>`
+          : "";
+
         // 가사 버튼 (가사가 있는 곡만)
         const lyricsBtn = (t.lyrics && (t.lyrics.ko || t.lyrics.en))
           ? `<button class="tbtn tbtn-secondary lyrics-btn" data-album="${a.id}" data-no="${t.no}">Lyrics</button>`
@@ -276,6 +281,7 @@ async function main() {
                 ${tLinks.youtube ? `<a href="${escapeHtml(tLinks.youtube)}" target="_blank" rel="noopener" class="tbtn tbtn-secondary">YouTube</a>` : ""}
                 ${playBtn}
                 ${lyricsBtn}
+                ${lightBtn}
               </div>
             </div>
           </div>

@@ -10,14 +10,23 @@
   <meta property="og:url" content="https://music.rebroni.com/lumen/" />
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css" />
-  <link rel="stylesheet" href="lumen.css?v=14" />
+  <link rel="stylesheet" href="lumen.css?v=15" />
 </head>
 <body>
   <canvas id="stage"></canvas>
 
   <section id="intro">
-    <a class="back" href="../studio/">← 창작 도구 <span class="en">Creator Tools</span></a>
+    <a class="back" id="introBack" href="../studio/">← <span class="co">창작 도구 <span class="en">Creator Tools</span></span><span class="lo">앨범으로 <span class="en">Album</span></span></a>
     <h1>Lumen Score <span>빛의 악보</span></h1>
+    <div id="lcard" hidden>
+      <img alt="" hidden />
+      <small data-c="album"></small>
+      <b data-c="title"></b>
+      <p class="lmsg" role="status"></p>
+      <button type="button" id="lplay" hidden>빛으로 듣기 <span class="en">Play with light</span></button>
+      <button type="button" id="lpick" hidden>앨범에서 고르기 <span class="en">Choose a song</span></button>
+      <a class="own" href="./">내 음악으로 해 보기 · Try with your own music</a>
+    </div>
     <p class="lead">
       발매곡을 고르거나 내 음원을 넣으면 멜로디·강약·박자·구성·가사를 읽어 음악을 빛의 악보로 보여 줍니다.
       <span class="en">Pick a released song or load your own and watch its melody, dynamics, beats, form and words as light.</span>
@@ -73,14 +82,17 @@
       <canvas id="timeline" title="구간 · 강약 · 가사 줄 — 눌러서 이동"></canvas>
       <span class="time" id="tDur">0:00</span>
       <div class="tools">
-        <button data-act="lyrics">가사<span class="en">Lyrics</span></button>
-        <button data-act="image">배경<span class="en">Image · Video</span></button>
+        <button data-act="songs" class="lo">다른 곡<span class="en">Songs</span></button>
+        <button data-act="next" class="lo">다음 곡<span class="en">Next</span></button>
+        <button data-act="lyrics" class="co">가사<span class="en">Lyrics</span></button>
+        <button data-act="image" class="co">배경<span class="en">Image · Video</span></button>
         <button data-act="layers">표현<span class="en">Layers</span></button>
-        <button data-act="record">영상 만들기<span class="en">Export</span></button>
+        <button data-act="record" class="co">영상 만들기<span class="en">Export</span></button>
         <button data-act="poster">지문 카드<span class="en">Poster</span></button>
-        <button data-act="gesture">손짓 기록<span class="en">Gesture</span></button>
+        <button data-act="share" class="lo">공유<span class="en">Share</span></button>
+        <button data-act="gesture" class="co">손짓 기록<span class="en">Gesture</span></button>
         <button data-act="full">전체 화면<span class="en">Full</span></button>
-        <button data-act="new">새 곡<span class="en">New</span></button>
+        <button data-act="new" class="co">새 곡<span class="en">New</span></button>
       </div>
     </div>
     <div class="pop" id="layersPop" hidden>
@@ -265,6 +277,13 @@
     </form>
   </dialog>
   <div id="posterToast" hidden><span>곡이 남긴 무늬를 카드로 · Sound fingerprint</span><button type="button">지문 카드 만들기</button></div>
+  <div id="nextToast" role="status" hidden>
+    <span><small>다음 곡 · Next</small><b></b></span>
+    <button type="button" data-n="go" class="go">바로 듣기 <i></i></button>
+    <button type="button" data-n="poster">지문 카드</button>
+    <button type="button" data-n="stay" aria-label="머물기 · Stay">✕</button>
+  </div>
+  <div id="bufStat" role="status" hidden>음원을 받는 중 · Buffering</div>
 
   <div id="msgToast" role="status" hidden></div>
   <div id="bandStat" role="status" hidden><i></i><span></span></div>
@@ -292,6 +311,7 @@
   <script src="analysis.js?v=6"></script>
   <script src="form.js?v=1"></script>
   <script src="stems.js?v=1"></script>
+  <script src="light.js?v=1"></script>
   <script src="palette.js?v=1"></script>
   <script src="lyrics.js?v=3"></script>
   <script src="cosmos.js?v=6"></script>
@@ -306,7 +326,7 @@
   <script src="director-panel.js?v=1"></script>
   <script src="band.js?v=1"></script>
   <script src="render.js?v=18"></script>
-  <script src="songs.js?v=1"></script>
-  <script src="app.js?v=17"></script>
+  <script src="songs.js?v=2"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

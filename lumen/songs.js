@@ -1,7 +1,7 @@
 /* Lumen Score — 발매곡 고르기
  * 사이트 앨범(../data-service.js: Firestore → albums.json)에서 음원이 등록된 공개 곡만 보여 준다(비발매 표시 곡 제외).
- * 목록은 창을 처음 열 때 한 번만 읽는다. 고른 곡을 여는 일(내려받기·분석·가사·커버)은 app.js의 openSong()이 한다.
- * onPick({ id, title, album, url, cover, lyrics }) — id는 "앨범-곡 번호"(예: ep2-1), 곡별 기억의 키로 쓰인다 */
+ * 목록은 처음 필요할 때 한 번만 읽는다(창을 열 때, 또는 주소의 ?song=으로 곡을 찾을 때). 고른 곡을 여는 일(빛 파일·음원·가사·커버)은 app.js의 openSong()이 한다.
+ * onPick({ id, title, album, url, src, cover, lyrics }) — id는 "앨범-곡 번호"(예: ep2-1), 곡별 기억·빛 파일·주소의 키로 쓰인다 */
 (function () {
   'use strict';
   const MV = (window.MV = window.MV || {});
@@ -36,27 +36,47 @@
       if (this.albums) this._render(); else this._load();
     }
 
+    // 앨범 목록 (한 번만 읽는다. 실패하면 다음에 다시)
+    load() {
+      if (this.albums) return Promise.resolve(this.albums);
+      if (!this._p) this._p = this._fetch().finally(() => { this._p = null; });
+      return this._p;
+    }
+    async find(id) { for (const a of await this.load()) for (const s of a.songs) if (s.id === id) return s; return null; }
+    // 같은 앨범의 다음 곡 (마지막 곡이면 null)
+    after(id) {
+      const a = this.albums && this.albums.find((x) => x.songs.some((s) => s.id === id));
+      return a ? a.songs[a.songs.findIndex((s) => s.id === id) + 1] || null : null;
+    }
+
+    async _fetch() {
+      const { loadAlbums } = await import(new URL('data-service.js', ROOT).href);
+      const albums = [];
+      for (const a of await loadAlbums()) {
+        const songs = (a.tracks || []).filter((t) => t.audioUrl && !t.unlisted).map((t) => ({
+          id: `${a.id}-${t.no}`,
+          no: t.no,
+          title: t.title || `Track ${t.no}`,
+          album: a.title || a.id,
+          albumId: a.id,
+          artist: a.artist || '',
+          url: new URL(t.audioUrl, ROOT).href,
+          src: t.audioUrl, // 등록된 주소 그대로 — 빛 파일이 이 음원의 것인지 견준다
+          cover: a.cover ? new URL(a.cover, ROOT).href : '',
+          lyrics: (t.lyrics && (t.lyrics.ko || t.lyrics.en)) || '',
+        }));
+        if (songs.length) albums.push({ id: a.id, title: a.title || a.id, cover: songs[0].cover, year: String(a.release || '').slice(0, 4), songs });
+      }
+      if (albums.length) this.albums = albums;
+      return albums;
+    }
+
     async _load() {
       if (this.loading) return;
       this.loading = true;
       this._say('앨범을 불러오는 중 · Loading albums');
       try {
-        const { loadAlbums } = await import(new URL('data-service.js', ROOT).href);
-        const albums = [];
-        for (const a of await loadAlbums()) {
-          const songs = (a.tracks || []).filter((t) => t.audioUrl && !t.unlisted).map((t) => ({
-            id: `${a.id}-${t.no}`,
-            no: t.no,
-            title: t.title || `Track ${t.no}`,
-            album: a.title || a.id,
-            url: new URL(t.audioUrl, ROOT).href,
-            cover: a.cover ? new URL(a.cover, ROOT).href : '',
-            lyrics: (t.lyrics && (t.lyrics.ko || t.lyrics.en)) || '',
-          }));
-          if (songs.length) albums.push({ id: a.id, title: a.title || a.id, cover: songs[0].cover, year: String(a.release || '').slice(0, 4), songs });
-        }
-        if (!albums.length) { this._say('음원이 등록된 앨범을 찾지 못했어요 · No songs found', true); return; }
-        this.albums = albums;
+        if (!(await this.load()).length) { this._say('음원이 등록된 앨범을 찾지 못했어요 · No songs found', true); return; }
         this._say('');
         this._render();
       } catch (e) {
@@ -73,7 +93,7 @@
 
     _render() {
       const now = this.albums.find((a) => a.songs.some((s) => s.id === this.playing));
-      if (!this.cur) this.cur = (now || this.albums[0]).id;
+      if (!this.cur || now) this.cur = (now || this.albums[0]).id; // 듣는 곡의 앨범을 펼쳐 둔다
       const strip = this.$('.albums');
       strip.replaceChildren(...this.albums.map((a) => {
         const b = el('button', 'album' + (a.id === this.cur ? ' on' : ''));
