@@ -1,0 +1,101 @@
+/* 심법심경 · Grammar of Mind — 본문 읽기 화면
+   site.css의 테마 변수(--rb-*)를 그대로 쓰고, 모든 규칙을 .gom 안으로 한정한다.
+   본문 마크업은 원고(DEPLOY 묶음의 index.html) 그대로 두고 스타일만 입힌다. */
+
+.gom {
+  --gom-jade: #8fd3c3;
+  width: min(100% - 40px, 860px);
+  margin: 0 auto;
+  padding: 36px 0 64px;
+  font-size: 17px;
+  line-height: 1.9;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+[data-theme="nature"] .gom { --gom-jade: #1d6a62; }
+
+.gom :lang(en), .gom :lang(hi), .gom :lang(sa-Latn), .gom :lang(lzh) { word-break: normal; }
+.gom :lang(hi) { font-family: "Nirmala UI", "Noto Sans Devanagari", "Mangal", system-ui, sans-serif; }
+.gom :lang(lzh) { font-family: "Gowun Batang", "Noto Serif TC", "Noto Serif KR", "MingLiU", serif; }
+
+.gom > header, .gom > section, .gom > footer { padding: 30px 0; }
+.gom > section, .gom > footer { border-top: 1px solid var(--rb-line); }
+
+.gom h1, .gom h2, .gom h3, .gom blockquote {
+  font-family: "Gowun Batang", "Nanum Myeongjo", "AppleMyungjo", serif;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.gom h1 { font-size: clamp(36px, 7vw, 64px); margin: .3em 0 .2em; letter-spacing: .02em; }
+.gom h2 { font-size: clamp(24px, 3.4vw, 30px); margin: 0 0 10px; }
+.gom h3 { font-size: 24px; margin: 6px 0 4px; }
+.gom h4 { margin: 1.6em 0 .2em; font-size: 15px; letter-spacing: .08em; color: var(--rb-gold); }
+.gom header > strong { display: block; color: var(--rb-muted); font-weight: 600; }
+.gom small { font-size: 12px; letter-spacing: .16em; font-weight: 700; color: var(--rb-gold); }
+.gom p { margin: .7em 0; max-width: 74ch; }
+
+.gom blockquote {
+  margin: 1.4em 0;
+  padding: 2px 0 2px 18px;
+  border-left: 3px solid var(--rb-gold);
+  color: var(--gom-jade);
+  font-size: 1.25em;
+}
+.gom header blockquote { font-size: clamp(20px, 3vw, 26px); }
+
+.gom a { color: var(--gom-jade); font-weight: 600; text-underline-offset: .3em; }
+
+/* 목차·문서 링크 줄: 알약 버튼 */
+.gom nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.gom nav a {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid var(--rb-line);
+  border-radius: 999px;
+  background: var(--rb-card);
+  color: var(--rb-text);
+  font-size: 14px; font-weight: 600;
+  text-decoration: none;
+  transition: background .2s, border-color .2s;
+}
+.gom nav a:hover { background: var(--rb-card-h); border-color: var(--rb-gold); }
+.gom nav a small { letter-spacing: 0; font-weight: 400; color: var(--rb-muted); }
+
+/* 언어별 접기 */
+.gom details { border-top: 1px solid var(--rb-line); }
+.gom details:last-of-type { border-bottom: 1px solid var(--rb-line); }
+.gom details[open] { padding-bottom: 1.6em; }
+.gom summary {
+  padding: 14px 4px;
+  cursor: pointer;
+  color: var(--gom-jade);
+  font-weight: 700;
+  list-style-position: inside;
+}
+.gom summary:hover { color: var(--rb-gold); }
+.gom a:focus-visible, .gom summary:focus-visible { outline: 3px solid var(--rb-gold); outline-offset: 2px; border-radius: 6px; }
+
+/* 내려받기 목록 */
+.gom-dl { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
+.gom-dl li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--rb-line);
+  border-radius: 14px;
+  background: var(--rb-card);
+}
+.gom-dl strong { display: block; font-size: 16px; }
+.gom-dl span { display: block; font-size: 13px; color: var(--rb-muted); }
+.gom-dl nav { margin: 0; }
+
+.gom > footer p { color: var(--rb-muted); font-size: 15px; }
+
+/* 스크립트 없이 볼 때의 간단한 메뉴 */
+.gom-noscript { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 14px 20px; border-bottom: 1px solid var(--rb-line); }
+.gom-noscript a { color: var(--rb-text); }
+
+@media (max-width: 640px) {
+  .gom { font-size: 16px; line-height: 1.85; padding-top: 22px; }
+  .gom blockquote { font-size: 1.15em; padding-left: 14px; }
+  .gom-dl li { padding: 12px 14px; }
+}

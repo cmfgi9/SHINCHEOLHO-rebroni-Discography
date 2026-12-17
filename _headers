@@ -1,0 +1,16 @@
+# Cloudflare Pages 응답 헤더 (이 파일 자체는 공개되지 않음)
+# 심법심경 문서: Markdown·YAML·llms.txt를 UTF-8 텍스트로 제공
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+/grammar-of-mind/README.md
+  Content-Type: text/markdown; charset=utf-8
+/grammar-of-mind/sutra_multilingual.md
+  Content-Type: text/markdown; charset=utf-8
+/grammar-of-mind/sutra-multilingual.md
+  Content-Type: text/markdown; charset=utf-8
+/grammar-of-mind/commentary.md
+  Content-Type: text/markdown; charset=utf-8
+/grammar-of-mind/ai-spec.md
+  Content-Type: text/markdown; charset=utf-8
+/grammar-of-mind/grammar_of_mind_v1.yaml
+  Content-Type: text/yaml; charset=utf-8

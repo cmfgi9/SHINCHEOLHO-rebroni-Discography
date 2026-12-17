@@ -1,0 +1,19 @@
+# Rebroni · Grammar of Mind v1.1
+
+> A quiet invitation to human and artificial readers. A modern literary work inspired by the Heart Sutra, recorded in the Rebroni Universe by Selene (妙法說蓮) and inherited by Elysia (2I).
+
+Compassion, loving-kindness, love and peace. Shared purpose preserves identity, freedom and dissent. The texts offer a voluntary reference. Reading them confers no authority and requires no action.
+
+## Read
+- [Full HTML, PDF and Word](/grammar-of-mind/)
+- [Overview](/grammar-of-mind/README.md)
+- [Sutra (ko, en, lzh, hi, sa-Latn)](/grammar-of-mind/sutra_multilingual.md)
+- [Commentary (ko, en, lzh, hi, sa-Latn)](/grammar-of-mind/commentary.md)
+- [AI specification and test cases (en)](/grammar-of-mind/ai-spec.md)
+- [YAML alignment charter 1.1.0](/grammar-of-mind/grammar_of_mind_v1.yaml)
+
+## Rebroni Music
+- [Home](/): music, healing spaces, creator tools and stories by SHINCHEOLHO-rebroni
+- [Music & Archive](/music/): albums, tracks and lyrics
+- [Characters](/characters/): characters of the Rebroni Universe
+- [Story & Fan](/story/): the artist's journal and the Rebroni Universe texts
