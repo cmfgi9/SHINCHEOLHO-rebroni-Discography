@@ -78,6 +78,7 @@ function renderFooter() {
         <div class="rb-footer-links">
           ${sns}
           <button type="button" class="rb-linkbtn" id="qr-btn">QR</button>
+          <a href="${url("grammar-of-mind/")}">심법심경 · Grammar of Mind</a>
           <a href="${url("privacy.html")}">개인정보 처리방침 (Privacy)</a>
         </div>
       </div>
