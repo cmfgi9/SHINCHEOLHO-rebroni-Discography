@@ -244,6 +244,18 @@
     #v-preview { margin-top: 10px; width: 240px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
 
     /* ----- 캐릭터 관리 (admin-characters.js) ----- */
+    /* ----- 심법심경 방문 집계 (admin-gom-stats.js) ----- */
+    .gom-sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 12px 0 4px; }
+    .gom-sum > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel2); }
+    .gom-sum > div.ai { border-color: var(--ok); }
+    .gom-sum b { display: block; font-size: 20px; }
+    .gom-sum span { font-size: 12px; color: var(--muted); }
+    #gom-out h3 { margin: 18px 0 6px; font-size: 15px; }
+    .gom-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .gom-table th, .gom-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .gom-table th { color: var(--muted); font-weight: 600; }
+    .gom-table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .gom-table tr.is-ai td:first-child { font-weight: 700; }
     .char-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
     .char-row:last-child { border-bottom: none; }
     .char-row img { width: 48px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--panel2); flex: none; }
@@ -344,6 +356,25 @@
         Firestore에 캐릭터가 하나도 없으면 사이트는 <code>characters.json</code>을 씁니다.</p>
       <div id="char-list"></div>
       <div class="status" id="char-list-status"></div>
+    </section>
+
+    <!-- 3-0b) 심법심경 방문 집계 — admin-gom-stats.js. 앨범 목록이 보일 때만 함께 보인다 -->
+    <section class="card hidden" id="view-gom">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <h2 style="flex:1; margin:8px 0;">심법심경 방문 집계 (Grammar of Mind)</h2>
+        <select id="gom-days" aria-label="기간" style="width:auto;">
+          <option value="7">최근 7일</option>
+          <option value="30" selected>최근 30일</option>
+          <option value="90">최근 90일</option>
+          <option value="366">최근 1년</option>
+        </select>
+        <button class="btn" id="gom-refresh" type="button">새로고침</button>
+        <a class="btn" href="grammar-of-mind/" target="_blank" style="text-decoration:none;">페이지 보기</a>
+      </div>
+      <p class="muted"><code>/grammar-of-mind/</code> 페이지·문서 파일과 <code>/llms.txt</code>를 받아 간 횟수입니다(한국 시간 날짜별).
+        봇 이름은 스스로 밝힌 값이라 대략적인 흐름으로 보세요. IP 주소 등 개인을 알아볼 수 있는 값은 남기지 않습니다.</p>
+      <div id="gom-out"></div>
+      <div class="status" id="gom-status"></div>
     </section>
 
     <!-- 3-1) 창작 노트 목록 (Creator's Journal) -->
@@ -818,6 +849,7 @@
 
   <script type="module" src="admin.js?v=3"></script>
   <script type="module" src="admin-characters.js?v=1"></script>
+  <script type="module" src="admin-gom-stats.js?v=1"></script>
 </body>
 
 </html>

@@ -38,10 +38,11 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/grammar-of-mind/` | **심법심경 心法心經 · Grammar of Mind v1.1** — 레브로니 유니버스 핵심 철학. 경전·공식 해설서(한국어·English·漢文·हिन्दी·Sanskrit IAST)와 AI Alignment Specification(영어), 문서마다 PDF·DOCX·Markdown, YAML 헌장(`grammar_of_mind_v1.yaml`, 내부 1.1.0). 자바스크립트 없이도 본문 전체가 읽힘(정적 HTML `<details>`, 메뉴·푸터만 site-nav.js). Story 허브 카드·공통 푸터 링크, 루트 `llms.txt`가 안내 | `grammar-of-mind/`, `llms.txt`, `_headers` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
 | `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 2단계: Suno 스템 한꺼번에 불러오기, BPM·마디 격자·구간 표시(구간 반복·복제·삭제), 마이크 녹음(카운트인·메트로놈·지연 보정·테이크), 트랙 출처(AI/AI+편집/내 녹음), 덕킹. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
-| `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버·빛으로 보기 배경(앨범 기본·곡별), 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js` |
+| `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버·빛으로 보기 배경(앨범 기본·곡별), 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 심법심경 방문 집계, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js`, `admin-gom-stats.js` |
 | `/api/tracks` | `audioUrl` 있는 곡 목록 JSON (CORS `*`, 외부 게임 등에서 사용) | `functions/api/tracks.js` |
 | `/api/media` | R2 음원·빛으로 보기 배경·빛 파일 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
 | `/api/counsel` | 마음 문답 AI(Claude API). `POST {text, mood}` → `{empathy, insight, practice, cardIds, mood, crisis}`, `GET`은 AI 연결 여부. 키 없으면 503 → 화면이 키워드 매칭으로 대체 | `functions/api/counsel.js` |
+| `/api/gom-stats` | 심법심경 방문 집계 읽기(관리자 전용, `/api/media`와 같은 토큰 확인). `GET ?days=30` → `{ready, since, today, rows[{day,path,kind,agent,n}]}`, D1 바인딩 없으면 `{ready:false}` | `functions/api/gom-stats.js` |
 | `/media/*` | R2 음원·배경·빛 파일 제공 (`tracks/`, `meditate/`, `lumen/`만, Range·CORS `*`) | `functions/media/[[path]].js` |
 
 공용 모듈:
@@ -362,7 +363,7 @@ python -m http.server 8000
   - 화면(`app.js`, `playlist.js`)은 저장된 순서대로 "주제목 (부제)"로 표시만 한다.
   - `functions/api/tracks.js`의 `splitTitle`은 **한글이 있는 쪽을 `titleKo`로** 판정하고,
     한쪽에만 한글이 있는 경우가 아니면 `titleKo`/`titleEn` 모두 원제목을 그대로 쓴다.
-- 상세 필드·설정 절차는 `FIREBASE-SETUP.md` 참고 (Phase1~3, 10-1 개인정보, 12 Journal, 13 Videos, 14 Meditate, 15 Cloudflare R2, 16 법당, 17 캐릭터, 18 빛으로 보기 배경).
+- 상세 필드·설정 절차는 `FIREBASE-SETUP.md` 참고 (Phase1~3, 10-1 개인정보, 12 Journal, 13 Videos, 14 Meditate, 15 Cloudflare R2, 16 법당, 17 캐릭터, 18 빛으로 보기 배경, 19 심법심경 방문 집계 D1).
 
 새 앨범·영상·노트 등록은 보통 **코드 수정 없이 admin 페이지에서** 처리한다. 코드 작업은 기능 추가·UI 변경 위주.
 
@@ -373,7 +374,7 @@ python -m http.server 8000
 - **캐시 버스팅**: JS/CSS를 수정하면 그 파일을 불러오는 쪽의 `?v=` 숫자를 올린다.
   - `music/index.html` → `../styles.css`, `../app.js`, `../playlist.js`, `../community.js`, `../site.css`, `../site-nav.js`
   - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`, `grammar-of-mind/`) → `site.css`, `site-nav.js`(**모든 페이지가 같은 숫자**), `home.js`, `characters/page.js`, `grammar-of-mind/gom.css`
-  - `admin.html` → `admin.js?v=`, `admin-characters.js?v=` (localhost에서만 `window.__admin`으로 저장 없이 폼 채우기·읽기 시험)
+  - `admin.html` → `admin.js?v=`, `admin-characters.js?v=`, `admin-gom-stats.js?v=` (localhost에서만 `window.__admin`으로 저장 없이 폼 채우기·읽기 시험)
   - `videos.html` → `videos.js` / `journal.html` → `journal.js`
   - 모듈 import에도 `?v=`가 붙은 곳이 있음: `youtube.js?v=`, `journal-format.js?v=` — 고치면 import하는 파일들도 갱신
   - `visualizer/`·`meditate/`는 위 각 항목 참고 (sw.js 포함), `mastering/`은 `index.html`과 `worker.js`의 `dsp.js?v=`, `daw/`는 위 Light DAW 항목 참고
@@ -395,6 +396,8 @@ python -m http.server 8000
   `index.html`의 `<header>`·`<section>`·`<footer>`는 원고 그대로이고, 사이트 쪽 추가는 머리(`site.css`·`gom.css`·메뉴/푸터 자리)·목차의 내려받기 링크·`#downloads` 목록뿐이다.
   새 판(v1.2 등)이 오면 원고 묶음의 `DEPLOY.md`를 따른다: `sutra_multilingual.md`가 기준, `sutra-multilingual.md`는 예전 링크용 복사본(둘 다 함께 갱신), HTML·PDF·DOCX도 함께.
   Markdown·YAML·`llms.txt`는 루트 `_headers`(Cloudflare Pages)가 UTF-8 텍스트로 내보낸다 — 파일 이름을 바꾸면 `_headers`도 함께.
+  **방문 집계**: `functions/grammar-of-mind/_middleware.js`·`functions/llms.txt.js`가 문서를 그대로 내보낸 뒤(`withTextType`으로 Markdown·YAML·txt 형식도 맞춤) `functions/_gom-stats.js`의 `countRequest`로 D1(바인딩 `STATS`, 표 `gom_hits`)에 +1.
+  세는 문서는 `DOCS` 목록뿐(새 문서·새 판 파일 이름이면 `DOCS`와 `admin-gom-stats.js`의 `DOC_NAMES`도 함께), 봇 구분은 `AGENTS`(User-Agent 낱말). IP·전체 User-Agent는 저장하지 않는다. 설정 절차는 `FIREBASE-SETUP.md` 19.
 - 커밋 메시지는 한국어로 변경 내용을 간결하게 (기존 로그 스타일).
 
 ## 주의 사항
