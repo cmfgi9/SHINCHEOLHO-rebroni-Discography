@@ -409,6 +409,25 @@ Firestore가 아닌 **Realtime Database**를 씁니다. 아래 설정 전에는 
    빛의 악보는 트랙의 `light.src`가 지금 `audioUrl`과 같을 때만 쓰므로, 빛 파일이 늦거나 실패해도 잘못된 그림이 나오지는 않습니다.
 5. 준비: R2가 연결돼 있으면 push만으로 됩니다. R2가 끊겨 Storage로 올라가는 경우에만 `storage.rules` 최신본(`lumen/`에 `application/octet-stream` 허용)을 게시하세요.
 
+## 19. 심법심경 방문 집계 (Cloudflare D1)
+
+`/grammar-of-mind/` 페이지·문서 파일과 `/llms.txt`를 누가(브라우저·검색엔진·AI 수집기 등) 몇 번 받아 갔는지 센다.
+세는 코드는 Pages Functions(`functions/grammar-of-mind/_middleware.js`, `functions/llms.txt.js` → `functions/_gom-stats.js`),
+보는 곳은 admin 앨범 목록 아래 **심법심경 방문 집계** 카드(`admin-gom-stats.js` → `/api/gom-stats`, 관리자만).
+
+1. Cloudflare 대시보드 → **Storage & Databases → D1** → **Create database** → 이름 `rebroni-stats`(아무 이름이나 가능), 위치는 기본값.
+2. **Workers & Pages → shincheolho-rebroni-discography → Settings → Bindings → Add → D1 database**
+   - Variable name: **`STATS`** (정확히 이 이름) → Database: 1에서 만든 것 → 저장.
+   - Production과 Preview 모두에 연결한다(설정 화면이 환경별로 나뉘어 있으면 둘 다).
+3. 바인딩은 **다음 배포부터** 적용된다. 대시보드의 Deployments에서 최신 배포를 **Retry deployment** 하거나, 다음 push를 기다린다.
+4. 표(`gom_hits`)는 첫 요청 때 저절로 만들어진다(따로 SQL을 실행할 필요 없음).
+
+- 바인딩이 없으면 집계만 건너뛰고 문서는 그대로 나간다. admin 카드에는 "아직 연결되지 않았습니다"가 보인다.
+- 저장 형식: `gom_hits(day, path, kind, agent, n)` — KST 날짜·문서 경로·종류(`ai-user`·`ai-search`·`ai-crawler`·`search`·`bot`·`browser`)·봇 이름·횟수.
+  IP·전체 User-Agent는 저장하지 않는다(개인정보 처리방침 3항).
+- D1 무료 한도(하루 쓰기 10만 건)는 이 사이트 규모에서 충분하다. 요청마다 Functions 호출 1회(무료 하루 10만 건)가 든다.
+- PDF는 보기 프로그램이 조각(Range)으로 여러 번 받으므로 첫 조각(`bytes=0-`)만 센다.
+
 ## 이후 운영 방법 (새 앨범 발매 시)
 
 1. admin.html 접속 → **+ 새 앨범** → 폼 입력
