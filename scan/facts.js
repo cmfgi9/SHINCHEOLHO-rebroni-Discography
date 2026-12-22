@@ -139,5 +139,5 @@
     return L.join("\n");
   }
 
-  root.SCANF = { music, findings, report, balance, sectionName, noteName, chordName, num, time, khz };
+  root.SCANF = { music, findings, report, balance, sectionName, noteName, chordName, keyKo, num, time, khz };
 })(typeof self !== "undefined" ? self : this);
