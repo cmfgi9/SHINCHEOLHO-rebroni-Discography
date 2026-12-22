@@ -1,0 +1,133 @@
+/* 음원 스캐너 — 공통 색·메뉴·버튼은 ../site.css, 여기는 sc- 접두어만 */
+:root, [data-theme="dark"] {
+  --sc-ink: #cfc6b4;      /* 측정한 선·막대 */
+  --sc-plot: #10172a;     /* 그래프 바탕 */
+  --sc-grid: rgba(237, 228, 211, .1);
+  --sc-block: rgba(237, 228, 211, .13);
+  --sc-ok: #7fc79a; --sc-warn: #e8b04a; --sc-bad: #ef7d6c;
+}
+[data-theme="nature"] {
+  --sc-ink: #4c5a45;
+  --sc-plot: #fbf7ec;
+  --sc-grid: rgba(31, 42, 31, .12);
+  --sc-block: rgba(31, 42, 31, .12);
+  --sc-ok: #2f7a4b; --sc-warn: #95600a; --sc-bad: #b23b2a;
+}
+
+.sc { padding-top: 36px; padding-bottom: 72px; word-break: keep-all; overflow-wrap: break-word; }
+.sc h1 { margin: 0 0 8px; font-size: clamp(30px, 4vw, 44px); line-height: 1.25; }
+.sc h2 { margin: 0 0 14px; font-size: 24px; line-height: 1.3; }
+.sc h1 small, .sc h2 small { font: 400 .45em/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--rb-muted); margin-left: 6px; }
+.sc h2 small { font-size: 14px; }
+.sc-lead { margin: 0 0 24px; max-width: 44em; color: var(--rb-muted); }
+.sc-note { margin: 0; font-size: 13.5px; color: var(--rb-muted); }
+.sc-en { color: var(--rb-muted); font-weight: 400; font-size: .88em; }
+.sc-hide { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+.sc [hidden] { display: none !important; }
+.sc :focus-visible, .sc-hide:focus-visible + .sc-drop, .sc-scan:has(#seek:focus-visible) .sc-strips { outline: 2px solid var(--rb-gold); outline-offset: 3px; }
+
+/* 음원 고르기 */
+.sc-source { display: grid; gap: 14px; justify-items: start; }
+.sc-drop {
+  justify-self: stretch; display: grid; gap: 4px; padding: 44px 20px; text-align: center; cursor: pointer;
+  border: 1.5px dashed var(--rb-gold); border-radius: 14px; background: var(--rb-card); transition: background .2s;
+}
+.sc-drop strong { font-size: 19px; }
+.sc-drop > span { font-size: 14px; color: var(--rb-muted); }
+.sc-drop:hover, .sc-drop.is-over { background: var(--rb-gold-soft); }
+.sc-released { display: flex; flex-wrap: wrap; gap: 10px; max-width: 100%; }
+.sc-select {
+  max-width: 100%; padding: 11px 14px; border-radius: 10px; font: inherit; font-size: 15px;
+  border: 1px solid var(--rb-line); background: var(--rb-bg2); color: var(--rb-text);
+}
+/* 결과가 나온 뒤에는 고르는 자리를 한 줄로 줄인다 */
+.sc.has-result .sc-intro { display: none; }
+.sc.has-result .sc-source { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.sc.has-result .sc-drop { padding: 10px 18px; border-style: solid; border-color: var(--rb-line); border-radius: 999px; }
+.sc.has-result .sc-drop strong { font-size: 15px; font-weight: 400; }
+.sc.has-result .sc-drop > span, .sc.has-result .sc-source > .sc-note { display: none; }
+
+.sc-busy { margin-top: 24px; font-size: 14px; color: var(--rb-muted); }
+.sc-bar { height: 3px; margin-top: 8px; border-radius: 2px; background: var(--rb-line); overflow: hidden; }
+.sc-bar i { display: block; height: 100%; width: 0; background: var(--rb-gold); transition: width .25s; }
+.sc-error { margin: 24px 0 0; padding: 14px 16px; border: 1px solid var(--sc-bad); border-radius: 10px; }
+
+/* 머리: 곡 이름과 한 줄 요약 */
+.sc-head { margin: 36px 0 22px; }
+.sc-head h2 { margin: 0 0 6px; font-size: clamp(26px, 3.6vw, 38px); overflow-wrap: anywhere; }
+.sc-summary { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; font-size: 17px; font-variant-numeric: tabular-nums; }
+.sc-summary span { white-space: nowrap; }
+.sc-summary .is-wait { color: var(--rb-muted); }
+
+/* 시간축을 함께 쓰는 다섯 줄 */
+.sc-player { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.sc-play {
+  flex: none; width: 46px; height: 46px; border: 0; border-radius: 50%; cursor: pointer; background: var(--rb-gold); color: #10131c;
+  display: grid; place-items: center;
+}
+[data-theme="nature"] .sc-play { color: #fbf7ee; }
+.sc-play::before { content: ""; width: 14px; height: 16px; margin-left: 3px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.sc-play.is-on::before { margin-left: 0; clip-path: none; background: linear-gradient(90deg, currentColor 36%, transparent 36% 64%, currentColor 64%); }
+.sc-readout { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; min-height: 1.65em; font-size: 15px; font-variant-numeric: tabular-nums; }
+.sc-readout b { min-width: 3.2em; }
+.sc-strips { position: relative; display: grid; gap: 8px; cursor: crosshair; touch-action: pan-y; }
+.sc-strip { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; }
+.sc-strip h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.sc-strip h3 span { display: block; font-size: 12px; font-weight: 400; color: var(--rb-muted); }
+.sc-plot { position: relative; border-radius: 6px; overflow: hidden; background: var(--sc-plot); }
+.sc-plot canvas { display: block; width: 100%; height: 100%; }
+#p-form { background: none; border-radius: 0; }
+#p-form button {
+  position: absolute; top: 0; bottom: 0; padding: 0 2px; border: 0; border-radius: 4px; overflow: hidden; white-space: nowrap;
+  font: inherit; font-size: 13px; color: var(--rb-text); background: var(--sc-block); cursor: pointer;
+}
+#p-form button.is-chorus { background: var(--rb-gold); color: #10131c; font-weight: 600; }
+[data-theme="nature"] #p-form button.is-chorus { color: #fbf7ee; }
+#p-form button:hover { filter: brightness(1.15); }
+.sc-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: var(--rb-muted); }
+.sc-cursor { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--rb-text); pointer-events: none; will-change: transform; }
+.sc-cursor.is-hover { width: 1px; margin-left: 0; opacity: .45; }
+
+/* 살펴볼 점 */
+.sc-find, .sc-props, .sc-balance { margin-top: 52px; }
+.sc-find ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.sc-find li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 0 10px; padding: 14px 0; border-top: 1px solid var(--rb-line); }
+.sc-find li:last-child { border-bottom: 1px solid var(--rb-line); }
+.sc-find li::before { font-weight: 700; line-height: 1.65; }
+.sc-find .is-bad::before { content: "✕"; color: var(--sc-bad); }
+.sc-find .is-warn::before { content: "!"; color: var(--sc-warn); padding-left: 4px; }
+.sc-find .is-info::before { content: "·"; color: var(--rb-muted); padding-left: 5px; }
+.sc-find .is-ok::before { content: "✓"; color: var(--sc-ok); }
+.sc-find strong { display: block; font-size: 16px; }
+.sc-find li p { margin: 2px 0 0; max-width: 46em; font-size: 14.5px; color: var(--rb-muted); }
+.sc-jump { align-self: start; padding: 5px 12px; border: 1px solid var(--rb-line); border-radius: 999px; background: none; color: var(--rb-text); font: inherit; font-size: 13.5px; white-space: nowrap; cursor: pointer; }
+.sc-jump:hover { border-color: var(--rb-gold); }
+.sc-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+
+/* 속성 표 */
+.sc-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
+.sc-groups h3 { margin: 0 0 6px; font-size: 16px; color: var(--rb-gold); }
+.sc-groups h3 span { margin-left: 6px; font-size: 13px; font-weight: 400; color: var(--rb-muted); }
+.sc-groups dl { margin: 0; }
+.sc-groups dl > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 0 12px; padding: 9px 0; border-top: 1px solid var(--rb-line); }
+.sc-groups dt { color: var(--rb-muted); font-size: 14.5px; }
+.sc-groups dd { margin: 0; font-variant-numeric: tabular-nums; }
+.sc-groups dd small { display: block; font-size: 13px; line-height: 1.5; color: var(--rb-muted); }
+
+.sc-key { display: inline-block; width: 20px; height: 0; margin: 0 6px 3px 0; vertical-align: middle; border-top: 2px solid var(--rb-gold); }
+.sc-key.is-ref { margin-left: 14px; border-top: 2px dashed var(--rb-muted); }
+.sc-balance .sc-plot { margin: 12px 0 8px; }
+
+@media (max-width: 760px) {
+  .sc { padding-top: 24px; }
+  .sc-drop { padding: 32px 16px; }
+  .sc-strip { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .sc-strip h3 { position: relative; z-index: 1; background: var(--rb-bg); } /* 재생 선이 줄 이름을 덮지 않게 */
+  .sc-strip h3 span { display: inline; margin-left: 4px; }
+  .sc-groups { grid-template-columns: minmax(0, 1fr); }
+  .sc.has-result .sc-source { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .sc.has-result .sc-drop { justify-self: start; }
+  .sc-summary { font-size: 16px; }
+  .sc-find li { grid-template-columns: 20px minmax(0, 1fr); }
+  .sc-jump { grid-column: 2; justify-self: start; margin-top: 8px; }
+}

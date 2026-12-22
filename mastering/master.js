@@ -783,8 +783,8 @@
   syncUI();
   renderAll();
 
-  // ---------- Light DAW에서 넘어온 음원 (IndexedDB "rebroni-handoff" 경유, 서버 업로드 없음) ----------
-  if (/[?&]from=daw\b/.test(location.search)) {
+  // ---------- Light DAW·음원 스캐너에서 넘어온 음원 (IndexedDB "rebroni-handoff" 경유, 서버 업로드 없음) ----------
+  if (/[?&]from=(daw|scan)\b/.test(location.search)) {
     history.replaceState(null, "", location.pathname);
     idb().then((db) => new Promise((res, rej) => {
       const tx = db.transaction("files", "readwrite"), store = tx.objectStore("files");
