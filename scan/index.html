@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css">
   <link rel="stylesheet" href="../site.css?v=2">
   <!-- 파일 수정 배포 시 ?v= 숫자를 올려주면 브라우저 캐시가 즉시 갱신됩니다 -->
-  <link rel="stylesheet" href="scan.css?v=2">
+  <link rel="stylesheet" href="scan.css?v=3">
   <meta property="og:title" content="음원 스캐너 · Sound Scanner | Rebroni Music">
   <meta property="og:image" content="https://music.rebroni.com/characters/marina.jpg">
   <meta property="og:url" content="https://music.rebroni.com/scan/">
@@ -85,6 +85,53 @@
         </div>
       </section>
 
+      <section class="sc-sheet" id="sheet" hidden>
+        <h2 class="rb-serif">악보 초안 <small>Score draft</small></h2>
+        <p class="sc-note">음을 읽어 악보와 MIDI로 옮깁니다. 기계가 들은 초안이니 다듬어 쓰세요. 악기 하나만 든 파일(스템)일수록 정확합니다. <span class="sc-en">A machine-made draft. Single-instrument stems work best.</span></p>
+        <div class="sc-form">
+          <label><span>무엇을 적을까요 <span class="sc-en">What to transcribe</span></span>
+            <select id="sh-kind" class="sc-select">
+              <option value="voice">노래·한 음씩 내는 악기 (Voice)</option>
+              <option value="bass">베이스 (Bass)</option>
+              <option value="chords">건반·기타, 화음 (Chords)</option>
+              <option value="mix">완성곡의 멜로디, 대강 (Full mix)</option>
+            </select></label>
+          <button type="button" class="rb-btn rb-btn-gold" id="sh-make">악보 만들기 <span class="sc-en">Make score</span></button>
+        </div>
+        <p class="sc-note" id="sh-hint"></p>
+        <div id="sh-busy" class="sc-busy" role="status" hidden><span id="sh-busy-label"></span><div class="sc-bar"><i id="sh-busy-bar"></i></div></div>
+        <p id="sh-error" class="sc-error" role="alert" hidden></p>
+
+        <div id="sh-out" hidden>
+          <div class="sc-form">
+            <label><span>빠르기 <span class="sc-en">BPM</span></span> <span class="sc-inline"><input id="sh-bpm" class="sc-select" type="number" min="30" max="300" step="0.01" inputmode="decimal"><button type="button" class="sc-jump" id="sh-half" aria-label="빠르기 절반으로">÷2</button><button type="button" class="sc-jump" id="sh-twice" aria-label="빠르기 두 배로">×2</button></span></label>
+            <label><span>박자 <span class="sc-en">Meter</span></span> <select id="sh-meter" class="sc-select"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option></select></label>
+            <label><span>마디 첫 박(초) <span class="sc-en">First downbeat</span></span> <span class="sc-inline"><input id="sh-off" class="sc-select" type="number" min="0" max="60" step="0.01" inputmode="decimal"><button type="button" class="sc-jump" id="sh-here">재생 위치로</button></span></label>
+            <label><span>가장 짧은 음표 <span class="sc-en">Shortest note</span></span> <select id="sh-grid" class="sc-select"><option value="4">16분음표</option><option value="2">8분음표</option></select></label>
+            <label><span>조 <span class="sc-en">Key</span></span> <select id="sh-key" class="sc-select"></select></label>
+            <button type="button" class="rb-btn" id="sh-ref">원곡에서 박자 가져오기 <span class="sc-en">Beat from full song</span></button>
+            <input id="sh-ref-file" type="file" accept="audio/*,.wav,.flac,.aif,.aiff,.mp3,.m4a,.aac,.ogg,.opus" hidden>
+          </div>
+          <p class="sc-note" id="sh-warn" role="status"></p>
+          <div class="sc-listen">
+            <fieldset>
+              <legend class="sc-hide">무엇을 들을까요 (Listen to)</legend>
+              <label><input type="radio" name="sh-mix" value="song" checked><span>원본 Song</span></label>
+              <label><input type="radio" name="sh-mix" value="notes"><span>읽은 음 Notes</span></label>
+              <label><input type="radio" name="sh-mix" value="both"><span>함께 Both</span></label>
+            </fieldset>
+            <p class="sc-note" id="sh-count"></p>
+          </div>
+          <div class="sc-paper" id="sh-paper" role="img" aria-label="악보 초안 (Score draft)"></div>
+          <div class="sc-actions" id="sh-save">
+            <button type="button" class="rb-btn rb-btn-gold" id="sh-midi">MIDI 저장 <span class="sc-en">Save MIDI</span></button>
+            <button type="button" class="rb-btn" id="sh-xml">악보 파일 저장 <span class="sc-en">Save MusicXML</span></button>
+            <p class="sc-note">MIDI는 부른 그대로의 시각이고, 음원과 같은 자리에서 시작합니다. MusicXML은 MuseScore 같은 악보 프로그램에서 열어 고칠 수 있습니다.</p>
+          </div>
+          <p class="sc-note" id="sh-rel" hidden>발매곡의 악보는 보기만 할 수 있습니다. <span class="sc-en">Released songs: view only.</span></p>
+        </div>
+      </section>
+
       <section class="sc-props">
         <h2 class="rb-serif">속성 <small>Properties</small></h2>
         <div id="groups" class="sc-groups"></div>
@@ -105,8 +152,12 @@
   <script src="../lumen/analysis.js?v=6"></script>
   <script src="../lumen/form.js?v=1"></script>
   <script src="measure.js?v=1"></script>
-  <script src="facts.js?v=1"></script>
-  <script src="scan.js?v=2"></script>
+  <script src="facts.js?v=2"></script>
+  <script src="../lumen/stems.js?v=1"></script>
+  <script src="score.js?v=1"></script>
+  <script src="notes.js?v=1"></script>
+  <script src="scan.js?v=3"></script>
+  <script src="sheet.js?v=1"></script>
 </body>
 
 </html>

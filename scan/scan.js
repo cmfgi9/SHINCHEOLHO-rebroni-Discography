@@ -54,7 +54,7 @@
   // 새 곡을 고를 때마다 gen이 올라가고, 앞의 곡은 다음 단계에서 멈춘다
   async function scan(name, ext, getBlob, released = false) {
     const my = ++gen, stale = () => my !== gen;
-    stop(true); fail("");
+    stop(true); fail(""); window.SCANSHEET.reset();
     $("#result").hidden = true;
     $("#sc").classList.remove("has-result");
     Object.assign(st, { name, ext, released, blob: null, buf: null, file: null, m: null, mus: null, notes: [], finds: [], groups: [] });
@@ -88,6 +88,7 @@
       }
       busy(null);
       showMusic();
+      window.SCANSHEET.open(st);
     } catch (e) {
       if (stale()) return;
       busy(null);
@@ -347,9 +348,31 @@
   function drawAll() { if (!st.m) return; drawWave(); drawLoud(); drawSpec(); drawMelody(); drawBalance(); }
 
   // ---------- 재생과 커서 ----------
-  let actx = null, node = null, playing = false, t0 = 0, pos = 0, hoverT = null;
+  // 원본과 '읽어 낸 음'(악보 초안)을 같은 시각에 함께 틀고, 어느 쪽을 들려줄지는 음량으로만 고른다
+  let actx = null, node = null, playing = false, t0 = 0, pos = 0, hoverT = null, tones = null, mixMode = "song", gains = null;
+  const GAIN = { song: [1, 0], notes: [0, 1], both: [0.55, 0.8] };
+  function setMix(m) { mixMode = m; if (gains) gains.forEach((g, i) => g.gain.setTargetAtTime(GAIN[m][i], actx.currentTime, 0.02)); if (m !== "song" && st.buf && !playing) start(pos); }
+  // 음 목록 → 들어 볼 소리(배음 몇 개짜리 부드러운 건반)
+  function setNotes(list) {
+    const was = playing ? now() : null;
+    if (was != null) stop();
+    tones = null; mixMode = "song";
+    const r = document.querySelector('input[name="sh-mix"][value="song"]');
+    if (r) r.checked = true;
+    if (!list) return;
+    const fs = 22050, n = Math.ceil(st.buf.duration * fs), x = new Float32Array(n);
+    for (const e of list) {
+      const a = Math.floor(e.t0 * fs), len = Math.min(n - a, Math.floor((e.t1 - e.t0 + 0.12) * fs)), hold = (e.t1 - e.t0) * fs, w = (2 * Math.PI * 440 * Math.pow(2, (e.m - 69) / 12)) / fs;
+      for (let i = 0; i < len; i++) x[a + i] += 0.16 * Math.min(1, i / 110) * Math.exp(-i / (0.9 * fs)) * (i > hold ? Math.max(0, 1 - (i - hold) / (0.12 * fs)) : 1) * (Math.sin(w * i) + 0.45 * Math.sin(2 * w * i) + 0.2 * Math.sin(3 * w * i));
+    }
+    let pk = 0;
+    for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(x[i]));
+    if (pk > 0.9) for (let i = 0; i < n; i++) x[i] *= 0.9 / pk;
+    tones = new AudioBuffer({ length: n, sampleRate: fs, numberOfChannels: 1 });
+    tones.copyToChannel(x, 0);
+  }
   const now = () => (playing ? Math.min(st.buf.duration, Math.max(0, actx.currentTime - t0)) : pos);
-  function halt() { if (node) { node.onended = null; try { node.stop(); } catch (e) { /* 이미 멈춤 */ } node.disconnect(); node = null; } }
+  function halt() { if (node) { node.onended = null; try { node.stop(); } catch (e) { /* 이미 멈춤 */ } node.disconnect(); node = null; if (gains) { gains.forEach((g) => { if (g.src) g.src.stop(); g.disconnect(); }); gains = null; } } }
   function start(from) {
     if (!st.buf) return;
     actx = actx || new AudioContext();
@@ -357,10 +380,12 @@
     halt();
     pos = Math.max(0, Math.min(from, st.buf.duration - 0.05));
     node = actx.createBufferSource();
-    node.buffer = st.buf; node.connect(actx.destination);
+    gains = GAIN[mixMode].map((v) => { const g = actx.createGain(); g.gain.value = v; g.connect(actx.destination); return g; });
+    node.buffer = st.buf; node.connect(gains[0]);
     node.onended = () => stop(true);
     t0 = actx.currentTime + 0.03 - pos;
     node.start(actx.currentTime + 0.03, pos);
+    if (tones) { const s = (gains[1].src = actx.createBufferSource()); s.buffer = tones; s.connect(gains[1]); s.start(actx.currentTime + 0.03, pos); }
     playing = true; hoverT = null; $("#hover").hidden = true;
     button(); requestAnimationFrame(tick);
   }
@@ -383,6 +408,7 @@
     if (document.activeElement !== $("#seek") || playing) $("#seek").value = (t / dur) * 1000;
     $("#seek").setAttribute("aria-valuetext", time(t));
     readout(hoverT == null ? t : hoverT);
+    window.SCANSHEET.at(t, playing);
   }
   // 그 시각의 구간·화음·음·음량 — 그림 위에 손을 올리면 그 자리, 아니면 재생 위치
   const inside = (list, t) => list.find((s) => t >= s.t0 && t < s.t1);
@@ -468,6 +494,9 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   });
 
+  // 악보 초안(sheet.js)이 쓰는 것
+  window.SCANAPP = { seek, now, setMix, setNotes, decode: (ab) => decode(ab, M.sniff(ab).rate) };
+
   // ---------- 고르기 ----------
   // 받는 쪽(Mastering·Light DAW)이 이름에서 마지막 점 뒤를 확장자로 보고 떼므로, 곡 제목의 점이 잘리지 않게 확장자를 붙여 넘긴다
   const extOf = (n) => (n.match(/\.[a-z0-9]{2,5}$/i) || [".wav"])[0];
@@ -513,7 +542,7 @@
 
   // ---------- 화면 크기·테마 ----------
   let rt = 0;
-  const redraw = () => { clearTimeout(rt); rt = setTimeout(() => { if (st.m && !$("#result").hidden) { drawAll(); place(); } }, 120); };
+  const redraw = () => { clearTimeout(rt); rt = setTimeout(() => { if (st.m && !$("#result").hidden) { drawAll(); window.SCANSHEET.redraw(); place(); } }, 120); };
   addEventListener("resize", redraw);
   new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 

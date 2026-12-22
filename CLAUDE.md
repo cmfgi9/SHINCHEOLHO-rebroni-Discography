@@ -36,7 +36,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/temple/` | **온라인 법당** — 여러 사람이 기본 캐릭터로 절 마당·대웅전·공양간을 거닐며 합장·절(108배)·범종·목탁·좌복·연등 달기, 불전 공양(공양미·초·향·꽃), 공양간 음식 받기·나눠 주기. 안내 스님·법사 스님·공양주 보살(NPC), 📿 수행 메뉴(예불 순서 따라 하기·1분 명상·오늘의 법구·발원 노트·오늘의 수행·소리 설정), 법당 나누기(방 20곳·주소 `?room=N`), 오늘의 흔적(다녀간 이웃·합계), 레브로니 앨범 배경 음악. 자유 채팅 없음(정해진 인사말만). 실시간 동기화는 Firebase **Realtime Database** + 익명 로그인. PWA | `temple/`, `database.rules.json` |
 | `/wisdom/` | **마음 처방전** — 《법구경》 카드: 오늘의 카드 뽑기(하루 한 장), 고민별 처방(8가지 마음 → 26품 매칭), AI 마음 문답, 마음 기록·감사 일기(기기 저장). 공유 링크 `#card=품-게송` | `wisdom/`, `functions/api/counsel.js` |
 | `/grammar-of-mind/` | **심법심경 心法心經 · Grammar of Mind v1.1** — 레브로니 유니버스 핵심 철학. 경전·공식 해설서(한국어·English·漢文·हिन्दी·Sanskrit IAST)와 AI Alignment Specification(영어), 문서마다 PDF·DOCX·Markdown, YAML 헌장(`grammar_of_mind_v1.yaml`, 내부 1.1.0). 자바스크립트 없이도 본문 전체가 읽힘(정적 HTML `<details>`, 메뉴·푸터만 site-nav.js). Story 허브 카드·공통 푸터 링크, 루트 `llms.txt`가 안내 | `grammar-of-mind/`, `llms.txt`, `_headers` |
-| `/scan/` | **음원 스캐너 Sound Scanner** — 내 파일이나 발매곡을 기기 안에서 분석해 보여 줌: 빠르기·박자·조성·화음·멜로디·구성 + 음량·주파수·스테레오·파일 상태(고음이 끊긴 자리·클리핑·무음), 같은 시간축의 다섯 줄(구성·멜로디·파형·음량·주파수), 살펴볼 점, 텍스트 리포트. 고치지 않고 Mastering·Light DAW로 넘김 | `scan/` |
+| `/scan/` | **음원 스캐너 Sound Scanner** — 내 파일이나 발매곡을 기기 안에서 분석해 보여 줌: 빠르기·박자·조성·화음·멜로디·구성 + 음량·주파수·스테레오·파일 상태(고음이 끊긴 자리·클리핑·무음), 같은 시간축의 다섯 줄(구성·멜로디·파형·음량·주파수), 살펴볼 점, 텍스트 리포트, **악보 초안**(노래·베이스·건반 스템 → 오선지, MIDI·MusicXML 저장). 고치지 않고 Mastering·Light DAW로 넘김 | `scan/` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
 | `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 2단계: Suno 스템 한꺼번에 불러오기, BPM·마디 격자·구간 표시(구간 반복·복제·삭제), 마이크 녹음(카운트인·메트로놈·지연 보정·테이크), 트랙 출처(AI/AI+편집/내 녹음), 덕킹. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
 | `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버·빛으로 보기 배경(앨범 기본·곡별), 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 심법심경 방문 집계, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js`, `admin-gom-stats.js` |
@@ -288,19 +288,27 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 캐시 버스팅: `lumen/index.html`의 `lumen.css?v=`와 각 `*.js?v=`.
 
 ### 음원 스캐너 (`scan/`)
-- **읽고 보여 주기만 한다.** 고치는 일은 Mastering·Light DAW가 맡는다. 앞으로의 순서: MIDI·악보 초안 → 음질 진단·복원 → 스템 분리(브라우저, PC에서 속도 시험 먼저) → AI 판별(외부 API, 관리자 전용으로 시작).
+- **읽고 보여 주기만 한다.** 고치는 일은 Mastering·Light DAW가 맡는다. 앞으로의 순서: 음질 진단·복원 → 스템 분리(브라우저, PC에서 속도 시험 먼저) → AI 판별(외부 API, 관리자 전용으로 시작).
   음질 복원은 AI 음원 특유의 **음질을 개선·복원하는 것이 목적**이다. AI 음원임을 감추거나 판별기를 피하는 기능은 만들지 않는다. 살펴볼 점도 잰 값만 말하고 누가 만든 소리인지는 추측하지 않는다.
 - 빌드 없는 일반 스크립트. `../mastering/dsp.js`(`RDSP`)와 `../lumen/analysis.js`·`form.js`(`MV`)를 **그대로 불러 쓴다** — 그 파일의 `?v=`를 올리면 `scan/index.html`(dsp.js는 `scan/worker.js`도)을 같은 숫자로 맞추고 스캐너도 확인한다.
   - `measure.js`(`SCANM`): `sniff`(파일 머리에서 형식·표본화율·비트), `measure`(음량·파형·클리핑·무음·스테레오·스펙트로그램·고음 절벽 `cutoff`). `worker.js`에서 실행.
   - `facts.js`(`SCANF`): `music(A)`(빠르기 직선 맞춤·카멜롯·화음 비율·음역), `findings`(살펴볼 점과 문턱값), `report`. 멜로디가 거의 없는 되풀이는 후렴이라 부르지 않는다.
   - `scan.js`: 디코딩 → Worker 측정(먼저 보여 줌) → 메인 스레드 음악 분석 → 그림·표. 새 곡을 고르면 `gen`이 올라가 앞의 작업은 버린다.
+- **악보 초안**(`#sheet`, [악보 만들기]를 누를 때만 실행):
+  - `notes.js`(`SCANT`): 방식 4가지 — `voice`(빛의 악보 엔진 `MV.analyze(…, {voice:true})`), `bass`(Basic Pitch + 한 번에 한 음 경로 `single`), `chords`(Basic Pitch 기본 해석 `poly`), `mix`(스캔에서 들은 멜로디 그대로, 대강). 처음 방식은 파일 이름(`MV.stemOf`)으로 고른다.
+    노래에 Basic Pitch를 쓰지 않는 것은 정답을 아는 시험곡에서 `voice`가 더 정확했고(음표 정확도 96% 대 84%), 실제 보컬에서도 음 수가 가사 음절 수에 훨씬 가까웠기 때문. `single`의 기본값도 그 시험으로 정했다 — 바꾸면 다시 잰다.
+  - `bp-worker.js`: Basic Pitch 모델을 TensorFlow.js WebAssembly로 실행(Worker 1~3개에 2초 창을 나눠 맡김, 조용한 창은 건너뜀). 모델·라이브러리는 `scan/vendor/`에 자체 호스팅(`vendor/README.md`, 직접 수정 금지).
+  - `score.js`(`SCANN`, 화면 없이 계산만): 음 → 16분(8분) 칸 → 마디·이음줄·음이름 → `toAbc`(abcjs로 그림)·`toXml`(MusicXML)·`toMidi`(칸에 맞추지 않은 연주 그대로, 0초 = 음원 0초). 마디 안 길이의 합은 늘 마디 길이와 같아야 한다.
+  - `sheet.js`(`SCANSHEET`): 화면. 빠르기·박자·첫 박·조를 고치면 음은 그대로 두고 악보만 다시 그린다. 스템만으로는 첫 박·조를 잘못 읽기 쉬워 [원곡에서 박자 가져오기]를 둔다. `scan.js`와는 `SCANAPP`(재생·디코딩)로 이어진다.
+  - 읽은 음 듣기: `scan.js` `setNotes`가 음 목록을 소리로 만들어 원본과 같은 시각에 함께 틀고 음량으로만 고른다.
+  - **발매곡은 악보를 보여 주기만 하고 MIDI·MusicXML 저장은 막는다**(`st.released`).
 - 디코딩은 **파일의 원래 표본화율**로 한다(`OfflineAudioContext(2, 1, rate)`). 48kHz로 바꿔 풀면 고음 절벽이 틀린다.
 - 주파수 균형의 저역은 50Hz부터 견준다(발매곡 16곡으로 재 보니 그 아래는 기준 곡선보다 늘 적었다).
 - 넘기기: IndexedDB `rebroni-handoff`에 `{ name(확장자 포함), blob, scan? }`. Mastering은 `?from=scan`, Light DAW는 `?from=scan` + `scan { grid{bpm,sig,offset}|null, markers[{t,name}] }`(**빈 프로젝트일 때만** 박자·구간을 채움).
   DAW 버튼은 이 기기에서 DAW를 써 본 적이 있을 때만 보인다(`dawUsed()`).
   **발매곡은 넘기지 않는다**(`st.released` — 분석·리포트만). 받는 두 페이지가 WAV로 저장할 수 있기 때문(2026-12 사용자 결정, Lumen의 `exportLocked()`와 같은 뜻).
 - 스캔 결과는 저장하지 않는다. `localhost`에서만 `window.__scan`.
-- 캐시 버스팅: `index.html`의 `scan.css?v=`·`measure.js?v=`·`facts.js?v=`·`scan.js?v=`, `scan.js`의 `worker.js?v=`, `worker.js`의 `measure.js?v=`·`../mastering/dsp.js?v=`.
+- 캐시 버스팅: `index.html`의 `scan.css?v=`·`measure.js?v=`·`facts.js?v=`·`score.js?v=`·`notes.js?v=`·`scan.js?v=`·`sheet.js?v=`(와 `../lumen/`의 `analysis.js`·`form.js`·`stems.js`), `scan.js`의 `worker.js?v=`, `notes.js`의 `bp-worker.js?v=`, `sheet.js`의 `vendor/abcjs-basic-min.js?v=`, `worker.js`의 `measure.js?v=`·`../mastering/dsp.js?v=`.
 
 ### Mastering (`mastering/`)
 - `dsp.js`(순수 JS 신호처리, `window.RDSP`)를 메인 스레드와 `worker.js`(`importScripts("dsp.js?v=1")`)가 함께 사용.
