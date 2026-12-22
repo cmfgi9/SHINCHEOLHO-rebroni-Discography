@@ -1071,8 +1071,40 @@ async function boot() {
   renderHeads(); renderSources(); renderInspector(); renderMarkers(); renderGrid(); renderRecPanel(); renderState();
   tl.fit();
   if (json) setBadge("저장된 작업을 불러왔습니다", "ok");
+  if (/[?&]from=scan\b/.test(location.search)) await importFromScan();
 }
 boot();
+
+/* 음원 스캐너(/scan/)에서 넘어온 음원 (IndexedDB "rebroni-handoff" 경유, 서버 업로드 없음)
+ * item = { name, blob, scan: { grid: { bpm, sig, offset } | null, markers: [{ t, name }] } | null }
+ * 박자·구간은 빈 프로젝트일 때만 채운다 — 하던 작업의 격자·표시는 건드리지 않고 트랙만 더한다 */
+async function importFromScan() {
+  history.replaceState(null, "", location.pathname);
+  let item = null;
+  try {
+    const db = await new Promise((res, rej) => {
+      const r = indexedDB.open("rebroni-handoff", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("files");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    item = await new Promise((res, rej) => {
+      const files = db.transaction("files", "readwrite").objectStore("files"), get = files.get("pending");
+      get.onsuccess = () => { files.delete("pending"); res(get.result || null); };
+      get.onerror = () => rej(get.error);
+    });
+  } catch (e) { /* 넘겨받은 음원 없음 */ }
+  if (!item || !item.blob) return;
+  const empty = !app.project.tracks.some((t) => t.clips.length) && !app.project.markers.length;
+  const before = app.sources.size;
+  await importBlobs([{ blob: item.blob, name: item.name }]);
+  if (app.sources.size === before || !empty || !item.scan) return;
+  edit(() => {
+    if (item.scan.grid) Object.assign(app.project.grid, item.scan.grid, { show: true });
+    for (const m of item.scan.markers || []) app.project.markers.push({ id: uid("m"), t: m.t, name: m.name });
+  });
+  setBadge("스캔한 박자와 구간을 함께 불러왔습니다", "ok");
+}
 
 // 디버그·자동 시험용 (localhost에서만)
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {

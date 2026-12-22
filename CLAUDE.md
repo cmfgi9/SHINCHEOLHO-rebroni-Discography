@@ -22,7 +22,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 |---|---|---|
 | `/` | **홈** — 대표 캐릭터 히어로(순환), 4개 영역 입구, 캐릭터 띠(→ 캐릭터 페이지), 최신 앨범, 구독 안내. 예전 주소 `/#a3`·`/#guestbook` 등은 `/music/#…`로 넘긴다(`index.html` 머리 스크립트) | `index.html`, `home.js`, `characters-data.js` |
 | `/characters/` | **캐릭터** — 목록, `?id=`별 상세(대표 이미지·소개·연결 앨범·이미지 갤러리·넘겨 보기 뷰어 ←/→/Esc·스와이프) | `characters/index.html`, `characters/page.js` |
-| `/healing/`·`/studio/`·`/story/` | **영역 허브** — Healing(Rest·Wisdom·Temple·Meditate + 엘리시아의 성간우주 명상여행 interstellar.rebroni.com), Studio(Visualizer·Lofi·Lumen Score·Mastering·Light DAW 준비 중), Story(Journal·Fan Wall·뉴스레터·심법심경). 정적 카드만 | `healing/`, `studio/`, `story/` |
+| `/healing/`·`/studio/`·`/story/` | **영역 허브** — Healing(Rest·Wisdom·Temple·Meditate + 엘리시아의 성간우주 명상여행 interstellar.rebroni.com), Studio(Visualizer·Lofi·Lumen Score·음원 스캐너·Mastering·Light DAW 준비 중), Story(Journal·Fan Wall·뉴스레터·심법심경). 정적 카드만 | `healing/`, `studio/`, `story/` |
 | `/music/` | **Music & Archive** — 디스코그래피(앨범·트랙·가사·검색·테마), 뉴스레터 구독/해지, 방명록(Fan Wall) | `music/index.html`, `app.js`, `community.js` |
 | `/music/` 하단 플레이어 | **전체 앨범 통합 Playlist** — 곡/앨범 선택, 이름 붙여 저장, 연속재생·셔플·반복·볼륨 | `playlist.js` |
 | `/videos.html` | **Videos** — 유튜브 영상 갤러리(앨범곡/미발매곡/기타/Shorts 필터, 앨범·검색, 공유 링크 `#v=ID`, `?album=ID`) | `videos.html`, `videos.js` |
@@ -36,6 +36,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/temple/` | **온라인 법당** — 여러 사람이 기본 캐릭터로 절 마당·대웅전·공양간을 거닐며 합장·절(108배)·범종·목탁·좌복·연등 달기, 불전 공양(공양미·초·향·꽃), 공양간 음식 받기·나눠 주기. 안내 스님·법사 스님·공양주 보살(NPC), 📿 수행 메뉴(예불 순서 따라 하기·1분 명상·오늘의 법구·발원 노트·오늘의 수행·소리 설정), 법당 나누기(방 20곳·주소 `?room=N`), 오늘의 흔적(다녀간 이웃·합계), 레브로니 앨범 배경 음악. 자유 채팅 없음(정해진 인사말만). 실시간 동기화는 Firebase **Realtime Database** + 익명 로그인. PWA | `temple/`, `database.rules.json` |
 | `/wisdom/` | **마음 처방전** — 《법구경》 카드: 오늘의 카드 뽑기(하루 한 장), 고민별 처방(8가지 마음 → 26품 매칭), AI 마음 문답, 마음 기록·감사 일기(기기 저장). 공유 링크 `#card=품-게송` | `wisdom/`, `functions/api/counsel.js` |
 | `/grammar-of-mind/` | **심법심경 心法心經 · Grammar of Mind v1.1** — 레브로니 유니버스 핵심 철학. 경전·공식 해설서(한국어·English·漢文·हिन्दी·Sanskrit IAST)와 AI Alignment Specification(영어), 문서마다 PDF·DOCX·Markdown, YAML 헌장(`grammar_of_mind_v1.yaml`, 내부 1.1.0). 자바스크립트 없이도 본문 전체가 읽힘(정적 HTML `<details>`, 메뉴·푸터만 site-nav.js). Story 허브 카드·공통 푸터 링크, 루트 `llms.txt`가 안내 | `grammar-of-mind/`, `llms.txt`, `_headers` |
+| `/scan/` | **음원 스캐너 Sound Scanner** — 내 파일이나 발매곡을 기기 안에서 분석해 보여 줌: 빠르기·박자·조성·화음·멜로디·구성 + 음량·주파수·스테레오·파일 상태(고음이 끊긴 자리·클리핑·무음), 같은 시간축의 다섯 줄(구성·멜로디·파형·음량·주파수), 살펴볼 점, 텍스트 리포트. 고치지 않고 Mastering·Light DAW로 넘김 | `scan/` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
 | `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 2단계: Suno 스템 한꺼번에 불러오기, BPM·마디 격자·구간 표시(구간 반복·복제·삭제), 마이크 녹음(카운트인·메트로놈·지연 보정·테이크), 트랙 출처(AI/AI+편집/내 녹음), 덕킹. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
 | `/admin.html` | 관리자: 앨범·트랙·가사·음원·커버·빛으로 보기 배경(앨범 기본·곡별), 창작 노트 편집기, 영상 관리, 캐릭터·이미지 갤러리, 심법심경 방문 집계, 방명록·구독자 관리 | `admin.html`, `admin.js`, `admin-characters.js`, `admin-gom-stats.js` |
@@ -286,6 +287,20 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 글꼴: `../visualizer/fonts/fonts.css`(Gowun Batang) — 캔버스 글자라 `document.fonts.load()`로 쓸 글자를 미리 불러 둔다.
 - 캐시 버스팅: `lumen/index.html`의 `lumen.css?v=`와 각 `*.js?v=`.
 
+### 음원 스캐너 (`scan/`)
+- **읽고 보여 주기만 한다.** 고치는 일은 Mastering·Light DAW가 맡는다. 앞으로의 순서: MIDI·악보 초안 → 음질 진단·복원 → 스템 분리(브라우저, PC에서 속도 시험 먼저) → AI 판별(외부 API, 관리자 전용으로 시작).
+  음질 복원은 AI 음원 특유의 **음질을 개선·복원하는 것이 목적**이다. AI 음원임을 감추거나 판별기를 피하는 기능은 만들지 않는다. 살펴볼 점도 잰 값만 말하고 누가 만든 소리인지는 추측하지 않는다.
+- 빌드 없는 일반 스크립트. `../mastering/dsp.js`(`RDSP`)와 `../lumen/analysis.js`·`form.js`(`MV`)를 **그대로 불러 쓴다** — 그 파일의 `?v=`를 올리면 `scan/index.html`(dsp.js는 `scan/worker.js`도)을 같은 숫자로 맞추고 스캐너도 확인한다.
+  - `measure.js`(`SCANM`): `sniff`(파일 머리에서 형식·표본화율·비트), `measure`(음량·파형·클리핑·무음·스테레오·스펙트로그램·고음 절벽 `cutoff`). `worker.js`에서 실행.
+  - `facts.js`(`SCANF`): `music(A)`(빠르기 직선 맞춤·카멜롯·화음 비율·음역), `findings`(살펴볼 점과 문턱값), `report`. 멜로디가 거의 없는 되풀이는 후렴이라 부르지 않는다.
+  - `scan.js`: 디코딩 → Worker 측정(먼저 보여 줌) → 메인 스레드 음악 분석 → 그림·표. 새 곡을 고르면 `gen`이 올라가 앞의 작업은 버린다.
+- 디코딩은 **파일의 원래 표본화율**로 한다(`OfflineAudioContext(2, 1, rate)`). 48kHz로 바꿔 풀면 고음 절벽이 틀린다.
+- 주파수 균형의 저역은 50Hz부터 견준다(발매곡 16곡으로 재 보니 그 아래는 기준 곡선보다 늘 적었다).
+- 넘기기: IndexedDB `rebroni-handoff`에 `{ name(확장자 포함), blob, scan? }`. Mastering은 `?from=scan`, Light DAW는 `?from=scan` + `scan { grid{bpm,sig,offset}|null, markers[{t,name}] }`(**빈 프로젝트일 때만** 박자·구간을 채움).
+  DAW 버튼은 이 기기에서 DAW를 써 본 적이 있을 때만 보인다(`dawUsed()`).
+- 스캔 결과는 저장하지 않는다. `localhost`에서만 `window.__scan`.
+- 캐시 버스팅: `index.html`의 `scan.css?v=`·`measure.js?v=`·`facts.js?v=`·`scan.js?v=`, `scan.js`의 `worker.js?v=`, `worker.js`의 `measure.js?v=`·`../mastering/dsp.js?v=`.
+
 ### Mastering (`mastering/`)
 - `dsp.js`(순수 JS 신호처리, `window.RDSP`)를 메인 스레드와 `worker.js`(`importScripts("dsp.js?v=1")`)가 함께 사용.
   무거운 분석·처리는 Worker에서 실행.
@@ -293,7 +308,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 스타일은 `../visualizer/viz.css`를 공유하고 `master.css`로 덧붙임.
 - **Mastering → Visualizer 전달**: IndexedDB `rebroni-handoff` DB에 음원을 넣고 `../visualizer/?from=mastering`으로 이동.
   한쪽의 저장 형식을 바꾸면 다른 쪽(`viz.js`의 handoff 읽기)도 함께 맞춘다.
-- **Light DAW → Mastering 전달**: 같은 DB·같은 형식(`{ name, blob }`, 키 `pending`)으로 넣고 `../mastering/?from=daw`로 이동 → `master.js` 끝에서 읽어 `loadSource()`.
+- **Light DAW → Mastering 전달**: 같은 DB·같은 형식(`{ name, blob }`, 키 `pending`)으로 넣고 `../mastering/?from=daw`로 이동 → `master.js` 끝에서 읽어 `loadSource()`. 음원 스캐너는 `?from=scan`으로 같은 길을 쓴다.
 - 설정은 localStorage `rebroni-mastering-settings` (무드·실링·비트·모니터만 저장).
 
 ### Light DAW (`daw/`) — 관리자용
@@ -373,7 +388,7 @@ python -m http.server 8000
   기존 기능 작업은 `claude/…` 브랜치 → PR → `main` 병합 흐름으로 진행돼 왔다.
 - **캐시 버스팅**: JS/CSS를 수정하면 그 파일을 불러오는 쪽의 `?v=` 숫자를 올린다.
   - `music/index.html` → `../styles.css`, `../app.js`, `../playlist.js`, `../community.js`, `../site.css`, `../site-nav.js`
-  - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`, `grammar-of-mind/`) → `site.css`, `site-nav.js`(**모든 페이지가 같은 숫자**), `home.js`, `characters/page.js`, `grammar-of-mind/gom.css`
+  - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`, `grammar-of-mind/`, `scan/`) → `site.css`, `site-nav.js`(**모든 페이지가 같은 숫자**), `home.js`, `characters/page.js`, `grammar-of-mind/gom.css`
   - `admin.html` → `admin.js?v=`, `admin-characters.js?v=`, `admin-gom-stats.js?v=` (localhost에서만 `window.__admin`으로 저장 없이 폼 채우기·읽기 시험)
   - `videos.html` → `videos.js` / `journal.html` → `journal.js`
   - 모듈 import에도 `?v=`가 붙은 곳이 있음: `youtube.js?v=`, `journal-format.js?v=` — 고치면 import하는 파일들도 갱신
