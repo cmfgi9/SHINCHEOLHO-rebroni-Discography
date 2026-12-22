@@ -11,7 +11,7 @@
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml">
   <!-- 파일 수정 배포 시 ?v= 숫자를 올려주면 브라우저 캐시가 즉시 갱신됩니다 -->
   <link rel="stylesheet" href="../visualizer/viz.css?v=1">
-  <link rel="stylesheet" href="daw.css?v=3">
+  <link rel="stylesheet" href="daw.css?v=4">
 </head>
 
 <body>
@@ -171,9 +171,13 @@
       <ul class="src-list" id="src-list"></ul>
       <p class="muted small" id="src-empty">아직 불러온 음원이 없습니다.</p>
       <details class="site-src">
-        <summary>사이트 앨범 음원 불러오기</summary>
-        <div class="row">
-          <select id="site-select" class="select"><option value="">목록을 불러오는 중…</option></select>
+        <summary>사이트 앨범 음원 불러오기 (관리자)</summary>
+        <div id="site-gate">
+          <p class="muted small" id="site-gate-msg" role="status">로그인을 확인하는 중…</p>
+          <button class="btn small" id="site-login" hidden>Google로 로그인</button>
+        </div>
+        <div class="row" id="site-row" hidden>
+          <select id="site-select" class="select" aria-label="사이트 앨범 음원"><option value="">목록을 불러오는 중…</option></select>
           <button class="btn small" id="site-add" disabled>추가</button>
         </div>
       </details>
@@ -215,7 +219,7 @@
 
   <div class="busy" id="busy" hidden><div class="busy-box"><span id="busy-msg">처리 중…</span><div class="progress"><i id="busy-bar"></i></div></div></div>
 
-  <script type="module" src="daw.js?v=7"></script>
+  <script type="module" src="daw.js?v=8"></script>
 </body>
 
 </html>

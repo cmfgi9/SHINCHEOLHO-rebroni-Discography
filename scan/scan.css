@@ -102,7 +102,7 @@
 .sc-find li p { margin: 2px 0 0; max-width: 46em; font-size: 14.5px; color: var(--rb-muted); }
 .sc-jump { align-self: start; padding: 5px 12px; border: 1px solid var(--rb-line); border-radius: 999px; background: none; color: var(--rb-text); font: inherit; font-size: 13.5px; white-space: nowrap; cursor: pointer; }
 .sc-jump:hover { border-color: var(--rb-gold); }
-.sc-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
 
 /* 속성 표 */
 .sc-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }

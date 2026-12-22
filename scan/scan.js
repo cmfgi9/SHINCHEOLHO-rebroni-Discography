@@ -11,7 +11,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const { num, time, khz } = F;
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  const st = { name: "", ext: "", blob: null, buf: null, file: null, m: null, mus: null, notes: [], finds: [], groups: [] };
+  const st = { name: "", ext: "", released: false, blob: null, buf: null, file: null, m: null, mus: null, notes: [], finds: [], groups: [] };
 
   // ---------- 진행·오류 ----------
   function busy(label, p) {
@@ -52,12 +52,12 @@
   // ---------- 스캔 ----------
   let gen = 0;
   // 새 곡을 고를 때마다 gen이 올라가고, 앞의 곡은 다음 단계에서 멈춘다
-  async function scan(name, ext, getBlob) {
+  async function scan(name, ext, getBlob, released = false) {
     const my = ++gen, stale = () => my !== gen;
     stop(true); fail("");
     $("#result").hidden = true;
     $("#sc").classList.remove("has-result");
-    Object.assign(st, { name, ext, blob: null, buf: null, file: null, m: null, mus: null, notes: [], finds: [], groups: [] });
+    Object.assign(st, { name, ext, released, blob: null, buf: null, file: null, m: null, mus: null, notes: [], finds: [], groups: [] });
     try {
       busy("음원을 여는 중 · Opening", 0.03);
       const blob = await getBlob();
@@ -102,8 +102,11 @@
     $("#name").textContent = st.name;
     $("#p-form").replaceChildren(el("span", "sc-wait", "듣고 있어요"));
     $("#seek").value = 0;
+    // 발매곡은 분석만 — 파일로 저장할 수 있는 페이지(Mastering·Light DAW)로는 내 파일만 넘긴다
+    $("#to-master").hidden = st.released;
+    $("#rel-note").hidden = !st.released;
     $("#to-daw").hidden = true;
-    dawUsed().then((yes) => { $("#to-daw").hidden = !yes; });
+    if (!st.released) dawUsed().then((yes) => { $("#to-daw").hidden = !yes || st.released; });
     summary(); renderFinds(); renderGroups(); drawAll(); place();
   }
 
@@ -447,9 +450,9 @@
       return !!indexedDB.databases && (await indexedDB.databases()).some((d) => d.name === "rebroni-daw");
     } catch (e) { return false; }
   }
-  $("#to-master").addEventListener("click", () => { if (st.blob) send({ name: st.name + st.ext, blob: st.blob }, "../mastering/?from=scan"); });
+  $("#to-master").addEventListener("click", () => { if (st.blob && !st.released) send({ name: st.name + st.ext, blob: st.blob }, "../mastering/?from=scan"); });
   $("#to-daw").addEventListener("click", () => {
-    if (!st.blob) return;
+    if (!st.blob || st.released) return;
     const u = st.mus, t = u && u.tempo;
     send({ name: st.name + st.ext, blob: st.blob, scan: u ? {
       grid: t ? { bpm: Math.round(t.bpm * 100) / 100, sig: t.meter, offset: t.offset } : null,
@@ -505,7 +508,7 @@
   });
   $("#rel").addEventListener("change", (e) => {
     const s = songs.get(e.target.value);
-    if (s) scan(s.title, extOf(new URL(s.url).pathname), async () => { const r = await fetch(s.url); if (!r.ok) throw new Error("발매곡을 내려받지 못했습니다."); return r.blob(); });
+    if (s) scan(s.title, extOf(new URL(s.url).pathname), async () => { const r = await fetch(s.url); if (!r.ok) throw new Error("발매곡을 내려받지 못했습니다."); return r.blob(); }, true);
   });
 
   // ---------- 화면 크기·테마 ----------

@@ -298,6 +298,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 주파수 균형의 저역은 50Hz부터 견준다(발매곡 16곡으로 재 보니 그 아래는 기준 곡선보다 늘 적었다).
 - 넘기기: IndexedDB `rebroni-handoff`에 `{ name(확장자 포함), blob, scan? }`. Mastering은 `?from=scan`, Light DAW는 `?from=scan` + `scan { grid{bpm,sig,offset}|null, markers[{t,name}] }`(**빈 프로젝트일 때만** 박자·구간을 채움).
   DAW 버튼은 이 기기에서 DAW를 써 본 적이 있을 때만 보인다(`dawUsed()`).
+  **발매곡은 넘기지 않는다**(`st.released` — 분석·리포트만). 받는 두 페이지가 WAV로 저장할 수 있기 때문(2026-12 사용자 결정, Lumen의 `exportLocked()`와 같은 뜻).
 - 스캔 결과는 저장하지 않는다. `localhost`에서만 `window.__scan`.
 - 캐시 버스팅: `index.html`의 `scan.css?v=`·`measure.js?v=`·`facts.js?v=`·`scan.js?v=`, `scan.js`의 `worker.js?v=`, `worker.js`의 `measure.js?v=`·`../mastering/dsp.js?v=`.
 
@@ -332,8 +333,8 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 저장: IndexedDB `rebroni-daw`(`sources` = 원본 Blob(녹음은 24bit WAV), `meta.project` = 프로젝트 JSON) — 이 기기에만, 서버 전송 없음. 새로고침·Mastering 다녀오기 후 이어 하기.
   기기 설정(마이크 장치·지연·카운트인·메트로놈·모니터)은 localStorage `rebroni-daw-settings`.
 - 트랙 높이는 `timeline.js`의 `TRACK_H`(104)와 `daw.css`의 `.th` 높이를, 눈금자 높이는 `RULER_H`(40)와 `.ruler-wrap` 높이를 함께 맞춘다.
-- 사이트 앨범 음원 불러오기는 펼칠 때만 `loadAlbums()`(`../data-service.js`) → `audioUrl` fetch.
-- 아직 로그인 확인 없음(브라우저 안에서만 처리하므로). **AI 기능(Pages Functions)을 붙일 때는 서버에서 `/api/media`와 같은 방식(Firebase ID 토큰 → `admins/{uid}`)으로 관리자 확인**을 하고, 화면에도 로그인 단계를 넣는다.
+- 사이트 앨범 음원 불러오기는 **관리자만**: 펼칠 때 Google 로그인 → Firestore `admins/{uid}` 확인 뒤에야 `loadAlbums()`(`../data-service.js`) → `audioUrl` fetch. 누구나 발매곡을 WAV로 저장하는 길을 막는 화면 안내이며 음원 보호 장치는 아니다(`/media/`·`/api/tracks`는 공개).
+- 그 밖의 기능(내 파일 편집·녹음)은 로그인 확인 없음(브라우저 안에서만 처리하므로). **AI 기능(Pages Functions)을 붙일 때는 서버에서 `/api/media`와 같은 방식(Firebase ID 토큰 → `admins/{uid}`)으로 관리자 확인**을 하고, 화면에도 로그인 단계를 넣는다.
 - `localhost`에서만 `window.__daw`로 자동 시험 가능. 녹음 시험은 `getUserMedia`를 `createMediaStreamDestination()`(마스터 출력)으로 바꿔 끼워 정렬(상관)을 확인한다.
 - 캐시 버스팅: `index.html`의 `daw.css?v=`·`daw.js?v=`, 모듈 import의 `engine.js?v=`·`project.js?v=`·`timeline.js?v=`·`export.js?v=`·`recorder.js?v=`
   (**같은 모듈은 모든 import에서 같은 숫자** — 다르면 두 번 실행된다), `export.js`의 `mp3-worker.js?v=`, worker의 `vendor/lamejs.iife.js?v=`, `recorder.js`의 `rec-worklet.js?v=`.
@@ -394,7 +395,7 @@ python -m http.server 8000
   - 모듈 import에도 `?v=`가 붙은 곳이 있음: `youtube.js?v=`, `journal-format.js?v=` — 고치면 import하는 파일들도 갱신
   - `visualizer/`·`meditate/`는 위 각 항목 참고 (sw.js 포함), `mastering/`은 `index.html`과 `worker.js`의 `dsp.js?v=`, `daw/`는 위 Light DAW 항목 참고
   - 주의: `data-service.js`, `firebase-config.js`는 `?v=` 없이 import됨
-- **Firebase SDK 버전**은 Firebase를 쓰는 모든 파일(`data-service.js`, `community.js`, `admin.js`, `videos.js`, `journal.js`, `meditate/meditate.js`, `temple/net.js`)에서 같은 값(`10.12.2`)을 유지한다.
+- **Firebase SDK 버전**은 Firebase를 쓰는 모든 파일(`data-service.js`, `community.js`, `admin.js`, `videos.js`, `journal.js`, `meditate/meditate.js`, `temple/net.js`, `daw/daw.js`)에서 같은 값(`10.12.2`)을 유지한다.
 - **보안 규칙 변경은 git push만으로 반영되지 않는다.** `firestore.rules` / `storage.rules` / `database.rules.json`을 고치면
   Firebase Console에서 직접 재게시해야 하고, `cors.json`은 `gsutil cors set`으로 적용해야 한다.
   변경 시 사용자에게 이 수동 단계를 반드시 안내하고, `FIREBASE-SETUP.md`에도 절차를 추가한다.

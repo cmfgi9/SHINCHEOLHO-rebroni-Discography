@@ -262,15 +262,61 @@ lanesWrap.addEventListener("drop", (e) => {
   importBlobs(files.map((f) => ({ blob: f, name: f.name })), app.project.tracks.length ? place : null);
 });
 
-// 사이트 앨범 음원 (Firestore → albums.json 폴백). 펼칠 때 한 번만 읽는다.
-let siteLoaded = false;
-$(".site-src").addEventListener("toggle", async (e) => {
-  if (!e.target.open || siteLoaded) return;
-  siteLoaded = true;
+// 사이트 앨범 음원 — 관리자만. 발매곡이 이 페이지에서 WAV·MP3로 저장되지 않게, 펼칠 때 관리자 로그인을 확인하고서야 목록을 읽는다
+// (admin.html에서 로그인해 두었으면 그대로 이어진다). 화면에서의 안내일 뿐 음원 보호 장치는 아니다 — /media/는 공개 주소다.
+let siteAdmin = false;
+const gate = (msg, login) => {
+  $("#site-row").hidden = true;
+  $("#site-gate").hidden = false;
+  $("#site-gate-msg").textContent = msg;
+  $("#site-login").hidden = !login;
+};
+let siteAuth = null;
+function openSiteAuth() {
+  return (siteAuth = siteAuth || (async () => {
+    const V = "https://www.gstatic.com/firebasejs/10.12.2/";
+    const [{ firebaseConfig }, A, U, F] = await Promise.all([
+      import("../firebase-config.js"), import(V + "firebase-app.js"), import(V + "firebase-auth.js"), import(V + "firebase-firestore.js"),
+    ]);
+    const fb = A.getApps().length ? A.getApps()[0] : A.initializeApp(firebaseConfig);
+    const auth = U.getAuth(fb), db = F.getFirestore(fb);
+    U.onAuthStateChanged(auth, async (user) => {
+      siteAdmin = false;
+      $("#site-select").innerHTML = "";
+      $("#site-add").disabled = true;
+      if (!user || user.isAnonymous) return gate("발매곡 음원은 관리자만 불러올 수 있습니다. 내 파일은 로그인 없이 쓸 수 있습니다.", true);
+      gate("관리자인지 확인하는 중…", false);
+      let ok = false;
+      try { ok = (await F.getDoc(F.doc(db, "admins", user.uid))).exists(); }
+      catch (e) { return auth.currentUser === user && gate("관리자 확인에 실패했습니다. 연결을 확인하고 페이지를 새로 고쳐 주세요.", false); }
+      if (auth.currentUser !== user) return;
+      if (!ok) return gate("이 계정은 관리자가 아닙니다. 다른 계정으로 로그인해 주세요.", true);
+      siteAdmin = true;
+      $("#site-gate").hidden = true;
+      $("#site-row").hidden = false;
+      loadSiteSongs();
+    });
+    return () => {
+      const p = new U.GoogleAuthProvider();
+      p.setCustomParameters({ prompt: "select_account" });
+      return U.signInWithPopup(auth, p);
+    };
+  })().catch((e) => { siteAuth = null; throw e; }));
+}
+$(".site-src").addEventListener("toggle", (e) => {
+  if (e.target.open) openSiteAuth().catch(() => gate("로그인 기능을 불러오지 못했습니다. 연결을 확인하고 다시 펼쳐 주세요.", false));
+});
+$("#site-login").addEventListener("click", async () => {
+  try { await (await openSiteAuth())(); }
+  catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code || "")) $("#site-gate-msg").textContent = "로그인하지 못했습니다: " + (e.message || e); }
+});
+async function loadSiteSongs() {
   const sel = $("#site-select");
+  sel.innerHTML = '<option value="">목록을 불러오는 중…</option>';
   try {
     const { loadAlbums } = await import("../data-service.js");
     const albums = await loadAlbums();
+    if (!siteAdmin) return;
     sel.innerHTML = '<option value="">곡을 고르세요</option>';
     albums.forEach((a) => {
       const tracks = (a.tracks || []).filter((t) => t.audioUrl);
@@ -289,12 +335,12 @@ $(".site-src").addEventListener("toggle", async (e) => {
   } catch (err) {
     sel.innerHTML = '<option value="">목록을 불러오지 못했습니다</option>';
   }
-});
+}
 $("#site-select").addEventListener("change", (e) => { $("#site-add").disabled = !e.target.value; });
 $("#site-add").addEventListener("click", async () => {
   const sel = $("#site-select");
   const url = sel.value, name = sel.selectedOptions[0].textContent.replace(/^\d+\.\s*/, "").replace(/ \(비공개\)$/, "");
-  if (!url) return;
+  if (!url || !siteAdmin) return;
   setBusy(`내려받는 중… ${name}`, 0.05);
   try {
     const res = await fetch(url);
