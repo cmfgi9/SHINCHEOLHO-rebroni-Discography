@@ -1,8 +1,9 @@
 // Rebroni Light DAW — 마스터 병합(OfflineAudioContext) · WAV/MP3 인코딩 · Mastering으로 넘기기
-import { buildGraph, dbToGain, projectLength } from "./engine.js?v=2";
+import { buildGraph, dbToGain, projectLength } from "./engine.js?v=3";
 
 // 프로젝트 전체를 스테레오로 렌더링한다. onProgress(0..1)
 export async function renderMix(project, sources, sampleRate, onProgress) {
+  project = { ...project, tracks: project.tracks.filter((t) => !t.ref) }; // 비교용 트랙은 솔로 중이어도 내보내지 않는다
   const len = projectLength(project);
   if (len <= 0) throw new Error("내보낼 클립이 없습니다.");
   const frames = Math.ceil(len * sampleRate);

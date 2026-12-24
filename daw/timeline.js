@@ -1,6 +1,6 @@
 // Rebroni Light DAW — 타임라인 (눈금자·트랙 레인 캔버스, 클립 선택·이동·트림·페이드 핸들)
-import { peakRange, clipEnvelope } from "./engine.js?v=2";
-import { MIN_CLIP, clampFades, beatLen, barLen, nearestGrid, sortMarkers } from "./project.js?v=2";
+import { peakRange, clipEnvelope, audible } from "./engine.js?v=3";
+import { MIN_CLIP, clampFades, beatLen, barLen, nearestGrid, sortMarkers } from "./project.js?v=3";
 
 export const TRACK_H = 104;
 export const RULER_H = 40;
@@ -205,9 +205,8 @@ export class Timeline {
       g.fillStyle = hexA(markColor(i), 0.45);
       g.fillRect(x, 0, 1, h);
     });
-    const anySolo = project.tracks.some((t) => t.solo);
     project.tracks.forEach((t, i) => {
-      const dim = t.mute || (anySolo && !t.solo);
+      const dim = !audible(t, project.tracks);
       // 쉬는 테이크를 먼저(아래에) 그린다
       const order = t.clips.filter((c) => c.mute).concat(t.clips.filter((c) => !c.mute));
       for (const c of order) this._drawClip(g, t, c, i * TRACK_H, sources.get(c.src), c.id === sel.clip, dim);

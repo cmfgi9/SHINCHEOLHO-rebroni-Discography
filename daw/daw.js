@@ -1,10 +1,11 @@
 // Rebroni Light DAW — 화면 연결 (트랙 헤더 · 툴바 · 클립 속성 · 음원 목록 · 내보내기 · 단축키)
-import { Engine, computePeaks, projectLength, dbToGain } from "./engine.js?v=2";
+import { Engine, computePeaks, projectLength, dbToGain } from "./engine.js?v=3";
 import { newProject, newTrack, newClip, findClip, splitClip, clampFades, uid, History, store, upgrade, ORIGINS,
-  barLen, barBeat, sortMarkers, sectionOf, duplicateRange, deleteRange, overlapping } from "./project.js?v=2";
-import { Timeline, TRACK_H, fmtTime, markColor } from "./timeline.js?v=3";
-import { renderMix, guardPeak, peakOf, encodeWav, encodeMp3, download, sendToMastering } from "./export.js?v=2";
+  barLen, barBeat, sortMarkers, sectionOf, duplicateRange, deleteRange, overlapping } from "./project.js?v=3";
+import { Timeline, TRACK_H, fmtTime, markColor } from "./timeline.js?v=4";
+import { renderMix, guardPeak, peakOf, encodeWav, encodeMp3, download, sendToMastering } from "./export.js?v=3";
 import { Recorder, toBuffer } from "./recorder.js?v=1";
+import { planStems } from "./stems.js?v=1";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -159,9 +160,9 @@ async function decodeSource(id, name, blob) {
   return src;
 }
 
-// blobs: [{ blob, name, track?(새 트랙 이름) }] → 음원 목록에 넣고 트랙에 배치
+// blobs: [{ blob, name, track?(새 트랙 이름), ref?(비교용) }] → 음원 목록에 넣고 트랙에 배치. title = 새 프로젝트의 이름(곡 제목)
 // place: { trackIndex, time } (끌어다 놓은 위치) — 없으면 파일마다 새 트랙, 0초
-async function importBlobs(items, place) {
+async function importBlobs(items, place, title) {
   const added = [];
   for (let i = 0; i < items.length; i++) {
     const { blob, name } = items[i];
@@ -169,6 +170,7 @@ async function importBlobs(items, place) {
     try {
       const src = await decodeSource(uid("s"), baseName(name), blob);
       src.trackName = items[i].track;
+      src.ref = !!items[i].ref;
       added.push(src);
       store.saveSource(src).catch(() => setBadge("음원 저장 실패 — 저장 공간 부족?", "warn"));
     } catch (e) {
@@ -185,11 +187,12 @@ async function importBlobs(items, place) {
         target.clips.push(newClip(src, place.time));
       } else {
         const t = newTrack(app.project, src.trackName || src.name);
+        t.ref = !!src.ref;
         t.clips.push(newClip(src, place ? place.time : 0));
         app.project.tracks.push(t);
       }
     });
-    if (app.project.name === "새 프로젝트") app.project.name = added[0].name;
+    if (app.project.name === "새 프로젝트") app.project.name = title || added[0].name;
   });
   syncExportName();
   if (first) tl.fit();
@@ -207,44 +210,25 @@ function placeSource(src) {
   });
 }
 
-// Suno 스템: 파일 이름으로 악기를 알아내 보컬 → 코러스 → 드럼 → 베이스 … 순서로, 모두 0초에
-const STEMS = [
-  [/back(ing)?[ _-]*vocal|chorus|harmon|choir/i, "Backing Vocals 코러스"],
-  [/vocal|vox|voice|lead/i, "Vocals 보컬"],
-  [/drum|kick|snare/i, "Drums 드럼"],
-  [/bass/i, "Bass 베이스"],
-  [/guitar/i, "Guitar 기타"],
-  [/piano|keys?\b|keyboard/i, "Keys 건반"],
-  [/synth|pad/i, "Synth 신스"],
-  [/string|violin|cello/i, "Strings 현악"],
-  [/brass|trumpet|horn/i, "Brass 금관"],
-  [/wood ?wind|flute|sax|clarinet/i, "Woodwinds 목관"],
-  [/perc/i, "Percussion 퍼커션"],
-  [/\bfx\b|effect/i, "FX 효과"],
-  [/instrumental|\binst\b|backing ?track/i, "Instrumental 반주"],
-  [/other|misc/i, "Other 그 밖의 소리"],
-];
-// 트랙 순서: 보컬이 맨 위 (찾는 순서는 코러스가 먼저 — "Backing Vocals"가 "Vocals"로 잡히지 않게)
-const STEM_ORDER = ["Vocals 보컬", "Backing Vocals 코러스"];
-function stemInfo(fileName) {
-  const n = baseName(fileName);
-  const i = STEMS.findIndex(([re]) => re.test(n));
-  if (i < 0) return { order: 99, track: n };
-  const name = STEMS[i][1], o = STEM_ORDER.indexOf(name);
-  return { order: o >= 0 ? o : i + 2, track: name };
+// 고르거나 끌어다 놓은 파일. 한 곡의 스템 묶음이면 악기 이름·순서대로 모두 0초에, 완성곡은 비교용 트랙으로 (stems.js)
+// stems = [Suno 스템] 버튼으로 골랐으면 true — 이름이 덜 분명해도 스템으로 다룬다
+const isAudio = (f) => /^audio\//i.test(f.type) || /\.(wav|flac|aiff?|mp3|m4a|aac|ogg|opus)$/i.test(f.name);
+function importFiles(files, place, stems) {
+  files = files.filter((f) => isAudio(f) && !/\.midi?$/i.test(f.name)); // Suno 스템 폴더에는 .mid·.lrc도 함께 있다
+  if (!files.length) return;
+  const plan = planStems(files.map((f) => f.name));
+  if (!plan || !(stems || plan.sure)) return importBlobs(files.map((f) => ({ blob: f, name: f.name })), place);
+  return importBlobs(plan.items.map((x) => ({ blob: files[x.index], name: files[x.index].name, track: x.track, ref: x.ref })), null, plan.title);
 }
 $("#stem-input").addEventListener("change", (e) => {
   const files = Array.from(e.target.files || []);
   e.target.value = "";
-  if (!files.length) return;
-  const items = files.map((f) => ({ blob: f, name: f.name, ...stemInfo(f.name) })).sort((a, b) => a.order - b.order);
-  importBlobs(items);
+  importFiles(files, null, true);
 });
-
 $("#file-input").addEventListener("change", (e) => {
   const files = Array.from(e.target.files || []);
   e.target.value = "";
-  importBlobs(files.map((f) => ({ blob: f, name: f.name })));
+  importFiles(files, null);
 });
 
 const lanesWrap = $("#lanes-wrap");
@@ -253,13 +237,13 @@ lanesWrap.addEventListener("dragleave", () => lanesWrap.classList.remove("dragov
 lanesWrap.addEventListener("drop", (e) => {
   e.preventDefault();
   lanesWrap.classList.remove("dragover");
-  const files = Array.from(e.dataTransfer.files || []).filter((f) => /^audio\/|\.(wav|flac|aiff?|mp3|m4a|aac|ogg|opus)$/i.test(f.type || f.name) || /\.(wav|flac|aiff?|mp3|m4a|aac|ogg|opus)$/i.test(f.name));
+  const files = Array.from(e.dataTransfer.files || []);
   if (!files.length) return;
   const r = $("#lanes").getBoundingClientRect();
   const ti = Math.floor((e.clientY - r.top) / TRACK_H);
   const place = { trackIndex: ti, time: Math.max(0, tl.x2t(e.clientX - r.left)) };
   if (!app.project.tracks[ti]) place.trackIndex = -1;
-  importBlobs(files.map((f) => ({ blob: f, name: f.name })), app.project.tracks.length ? place : null);
+  importFiles(files, app.project.tracks.length ? place : null);
 });
 
 // 사이트 앨범 음원 — 관리자만. 발매곡이 이 페이지에서 WAV·MP3로 저장되지 않게, 펼칠 때 관리자 로그인을 확인하고서야 목록을 읽는다
@@ -360,7 +344,7 @@ function renderHeads() {
   box.innerHTML = "";
   tracks.forEach((t) => {
     const el = document.createElement("div");
-    el.className = "th" + (t.id === app.sel.track ? " sel" : "");
+    el.className = "th" + (t.id === app.sel.track ? " sel" : "") + (t.ref ? " ref" : "");
     el.style.setProperty("--c", t.color);
     el.innerHTML = `
       <div class="top">
@@ -369,7 +353,8 @@ function renderHeads() {
       </div>
       <div class="top">
         <button class="ms mute${t.mute ? " on" : ""}" title="뮤트" aria-pressed="${t.mute}">M</button>
-        <button class="ms solo${t.solo ? " on" : ""}" title="솔로" aria-pressed="${t.solo}">S</button>
+        <button class="ms solo${t.solo ? " on" : ""}" title="${t.ref ? "이 트랙만 듣기 — 다시 누르면 스템으로 돌아갑니다" : "솔로"}" aria-pressed="${t.solo}">${t.ref ? "비교 듣기" : "S"}</button>
+        <button class="ms unref" title="비교용 트랙은 [비교 듣기]를 누를 때만 들리고 내보내기에 들어가지 않습니다. 누르면 보통 트랙으로 바꿉니다">보통 트랙으로</button>
         <button class="ms arm${app.armTrack === t.id ? " on" : ""}" title="녹음할 트랙으로 고르기" aria-pressed="${app.armTrack === t.id}">●</button>
         <button class="ms duck${t.duck ? " on" : ""}" title="덕킹 기준: 이 트랙(내레이션 등)이 나오는 동안 다른 트랙을 낮춤" aria-pressed="${t.duck}">⇩</button>
         <select class="origin o-${t.origin}" aria-label="이 트랙의 출처 (제작 기록용)" title="출처 — 제작 기록에서 사람 기여를 나눌 때 씁니다">
@@ -392,6 +377,7 @@ function renderHeads() {
     // 덕킹 기준 트랙이 있으면 뮤트·솔로가 덕킹 구간을 바꾸므로 다시 시작한다
     el.querySelector(".mute").addEventListener("click", () => { const r = anyDuck(); edit(() => { t.mute = !t.mute; }, r); updateLive(); });
     el.querySelector(".solo").addEventListener("click", () => { const r = anyDuck(); edit(() => { t.solo = !t.solo; }, r); updateLive(); });
+    el.querySelector(".unref").addEventListener("click", () => edit(() => { t.ref = false; t.solo = false; }, true));
     el.querySelector(".arm").addEventListener("click", () => {
       if (app.rec.active) return;
       app.armTrack = app.armTrack === t.id ? null : t.id;
@@ -1154,5 +1140,5 @@ async function importFromScan() {
 
 // 디버그·자동 시험용 (localhost에서만)
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-  window.__daw = { app, tl, engine, recorder, settings, importBlobs, splitAtPlayhead, undo, redo, dbToGain, edit, addMarker, startRecording, stopRecording, stemInfo };
+  window.__daw = { app, tl, engine, recorder, settings, importBlobs, splitAtPlayhead, undo, redo, dbToGain, edit, addMarker, startRecording, stopRecording, importFiles };
 }
