@@ -43,7 +43,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // ---------- Worker ----------
-  const worker = new Worker("worker.js?v=1");
+  const worker = new Worker("worker.js?v=2");
   let reqId = 0;
   const pending = new Map();
   worker.onmessage = (e) => {
@@ -151,9 +151,10 @@
 
   // ---------- 음원 불러오기 ----------
   let gen = 0;
-  async function loadSource(file) {
+  async function loadSource(file, found) { // found = 음원 스캐너가 찾은 울림 [{ t0, t1, f }]
     const my = ++gen;
     stopPlayback(true);
+    st.srcBuf = null; ring.open();
     st.srcAn = st.outAn = st.outBuf = st.sug = st.stats = null;
     renderAll();
     setStatus("분석 중…");
@@ -164,6 +165,7 @@
       const dur = dec.chs[0].length / dec.fs;
       st.name = baseName(file.name); st.fileName = file.name; st.fs = dec.fs;
       st.srcBuf = makeBuffer(dec.chs, dec.fs);
+      if (ring.open(found)) activateTab("ring");
       $("#file-info").hidden = false;
       $("#file-info").innerHTML = `<b>${esc(file.name)}</b>
         <span>${(dec.fs / 1000).toFixed(1)} kHz · ${dec.channels === 1 ? "모노→스테레오" : dec.channels + "ch"} · ${fmtTime(dur)}</span>
@@ -285,7 +287,7 @@
     const my = gen;
     setStatus("마스터링 중…");
     try {
-      const m = await call({ type: "master", params: params() }, [], (label, pct) => setBusy(label, pct));
+      const m = await call({ type: "master", params: params(), rings: ring.active() }, [], (label, pct) => setBusy(label, pct));
       if (my !== gen) return;
       st.outBuf = makeBuffer(m.chs, st.fs);
       st.outAn = m.analysis; st.stats = m.stats;
@@ -313,6 +315,7 @@
   }
   function startPlayback(from) {
     if (!st.srcBuf) return;
+    ring.stop();
     const ctx = getCtx();
     if (ctx.state === "suspended") ctx.resume();
     stopSources();
@@ -521,6 +524,8 @@
     const I = st.srcAn.loud.integrated;
     const notes = [{ lv: "info", t: `통합 라우드니스 ${num(I)} LUFS → 목표 ${num(cfg.targetLufs)} LUFS (${sgn(cfg.targetLufs - I)} dB)` }]
       .concat(st.sug.notes);
+    const tamed = ring.active().length;
+    if (tamed) notes.push({ lv: "info", t: `울림 줄이기 ${tamed}곳 적용` });
     const s = st.stats;
     if (s && s.limiter) {
       const gr = s.limiter.maxGr;
@@ -624,6 +629,8 @@
     L.push(`AI EQ ${Math.round(cfg.eqAmount * 100)}% · 저역 ${sgn(cfg.low)} · 존재감 ${sgn(cfg.presence)} · 공기감 ${sgn(cfg.air)} dB`);
     L.push(`글루 압축 ${Math.round(cfg.comp * 100)}% · 따뜻함 ${Math.round(cfg.warmth * 100)}% · 폭 ${Math.round(cfg.width * 100)}% · 저역 모노화 ${cfg.monoBass ? "120Hz" : "끔"}`);
     const eq = params().eq.filter((e) => Math.abs(e.g) >= 0.1).map((e) => `${e.f >= 1000 ? e.f / 1000 + "k" : e.f}Hz ${sgn(e.g)}`);
+    const rings = ring.active();
+    if (rings.length) L.push("울림 줄이기 : " + rings.map((o) => `${ring.label(o)} (최대 ${o.cut} dB)`).join(", "));
     L.push("EQ 밴드  : " + (eq.length ? eq.join(", ") : "보정 없음 (25Hz 하이패스만)"), "");
     L.push("[측정]", row("", "원본", "마스터", ""));
     L.push(row("통합 라우드니스", num(a.loud.integrated), num(b.loud.integrated), "LUFS"));
@@ -682,6 +689,7 @@
     $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
     $$(".tabpane").forEach((p) => p.classList.toggle("active", p.dataset.pane === name));
     if (name === "tune") drawEq();
+    if (name === "ring") ring.draw(); else ring.stop();
   }
   $$(".tab").forEach((t) => t.addEventListener("click", () => activateTab(t.dataset.tab)));
 
@@ -780,6 +788,13 @@
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { drawSpectrum(); drawTimeline(); drawEq(); }, 150); });
 
+  // ---------- 울림 줄이기 (ring-panel.js) ----------
+  const ring = window.RINGPANEL({
+    buffer: () => st.srcBuf, ctx: getCtx, position,
+    stopMain: () => { if (playing) stopPlayback(); },
+    changed: () => scheduleMaster(),
+  });
+
   syncUI();
   renderAll();
 
@@ -792,7 +807,7 @@
       get.onsuccess = () => { store.delete("pending"); res(get.result || null); };
       get.onerror = () => rej(get.error);
     })).then((item) => {
-      if (item && item.blob) loadSource(new File([item.blob], item.name, { type: "audio/wav" }));
+      if (item && item.blob) loadSource(new File([item.blob], item.name, { type: "audio/wav" }), item.rings);
     }).catch(() => { /* 넘겨받은 음원 없음 */ });
   }
 })();

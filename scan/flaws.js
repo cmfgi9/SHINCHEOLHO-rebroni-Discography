@@ -134,8 +134,8 @@
   // 붙어 있는 창을 한 곳으로 묶어 가장 센 자리만
   function merge(list, gap, val) {
     const out = [];
-    for (const r of list) { const p = out[out.length - 1]; if (p && r.t - p.end <= gap) { p.end = r.t; if (val(r) > val(p.r)) p.r = r; } else out.push({ end: r.t, r }); }
-    return out.map((o) => o.r).sort((x, y) => val(y) - val(x));
+    for (const r of list) { const p = out[out.length - 1]; if (p && r.t - p.end <= gap) { p.end = r.t; if (val(r) > val(p.r)) p.r = r; } else out.push({ t0: r.t, end: r.t, r }); }
+    return out.map((o) => Object.assign(o.r, { t0: o.t0, t1: o.end })).sort((x, y) => val(y) - val(x));
   }
 
   function find(chs, fs, cutoff) {
@@ -145,7 +145,7 @@
     h.forEach((v, t) => { if (v >= HOLE) hit.push({ t, v }); });
     const share = h.length ? hit.length / h.length : 0;
     res.holes = { share, wide: share >= HOLE_WIDE, spots: merge(hit, 3, (r) => r.v) };
-    res.rings = merge(rings(chs[0], chs[1], fs, top), 2, (r) => r.db - (r.harmonic ? 100 : 0));
+    res.rings = merge(rings(chs[0], chs[1], fs, top), 2, (r) => r.db - (r.harmonic ? 100 : 0)).map((r) => Object.assign(r, { t1: r.t1 + 3 })); // t0~t1 = 울림이 이어진 구간
     return res;
   }
   root.SCANX = { find };
