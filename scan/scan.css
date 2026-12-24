@@ -98,9 +98,11 @@
 .sc-find .is-warn::before { content: "!"; color: var(--sc-warn); padding-left: 4px; }
 .sc-find .is-info::before { content: "·"; color: var(--rb-muted); padding-left: 5px; }
 .sc-find .is-ok::before { content: "✓"; color: var(--sc-ok); }
+.sc-find .sc-more { color: var(--rb-muted); font-size: 14.5px; }
 .sc-find strong { display: block; font-size: 16px; }
 .sc-find li p { margin: 2px 0 0; max-width: 46em; font-size: 14.5px; color: var(--rb-muted); }
 .sc-jump { align-self: start; padding: 5px 12px; border: 1px solid var(--rb-line); border-radius: 999px; background: none; color: var(--rb-text); font: inherit; font-size: 13.5px; white-space: nowrap; cursor: pointer; }
+.sc-jumps { display: flex; flex-wrap: wrap; align-content: start; justify-content: end; gap: 6px; max-width: 200px; }
 .sc-jump:hover { border-color: var(--rb-gold); }
 .sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
 
@@ -148,5 +150,5 @@
   .sc.has-result .sc-drop { justify-self: start; }
   .sc-summary { font-size: 16px; }
   .sc-find li { grid-template-columns: 20px minmax(0, 1fr); }
-  .sc-find .sc-jump { grid-column: 2; justify-self: start; margin-top: 8px; }
+  .sc-find .sc-jumps { grid-column: 2; justify-content: start; max-width: none; margin-top: 8px; }
 }

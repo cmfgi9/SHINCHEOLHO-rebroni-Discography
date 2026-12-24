@@ -292,6 +292,8 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
   음질 복원은 AI 음원 특유의 **음질을 개선·복원하는 것이 목적**이다. AI 음원임을 감추거나 판별기를 피하는 기능은 만들지 않는다. 살펴볼 점도 잰 값만 말하고 누가 만든 소리인지는 추측하지 않는다.
 - 빌드 없는 일반 스크립트. `../mastering/dsp.js`(`RDSP`)와 `../lumen/analysis.js`·`form.js`(`MV`)를 **그대로 불러 쓴다** — 그 파일의 `?v=`를 올리면 `scan/index.html`(dsp.js는 `scan/worker.js`도)을 같은 숫자로 맞추고 스캐너도 확인한다.
   - `measure.js`(`SCANM`): `sniff`(파일 머리에서 형식·표본화율·비트), `measure`(음량·파형·클리핑·무음·스테레오·스펙트로그램·고음 절벽 `cutoff`). `worker.js`에서 실행.
+  - `flaws.js`(`SCANX`): 고음 결함 두 가지를 찾아 '들어 볼 곳'으로만 알린다 — `holes`(센 압축으로 고음이 잘게 빠진 곳), `rings`(고음 한 자리가 3초쯤 꺼지지 않는 금속성 울림, 높은 음의 배음은 `harmonic`으로 빼고 알림). Worker가 측정 결과(`done`)를 먼저 보내고 이것은 `flaws` 메시지로 뒤이어 보낸다.
+    문턱값은 발매곡, 울림을 넣은 곡, 여러 비트레이트로 압축한 곡, 직접 들은 결과로 맞췄다 — 바꾸면 다시 잰다. 치찰음·뭉개짐·잡음·좌우 흔들림은 시험에서 음악과 가르지 못하거나 고쳐도 나아지지 않아 넣지 않았다. **자동 복원은 하지 않는다**(배음을 깎을 위험).
   - `facts.js`(`SCANF`): `music(A)`(빠르기 직선 맞춤·카멜롯·화음 비율·음역), `findings`(살펴볼 점과 문턱값), `report`. 멜로디가 거의 없는 되풀이는 후렴이라 부르지 않는다.
   - `scan.js`: 디코딩 → Worker 측정(먼저 보여 줌) → 메인 스레드 음악 분석 → 그림·표. 새 곡을 고르면 `gen`이 올라가 앞의 작업은 버린다.
 - **악보 초안**(`#sheet`, [악보 만들기]를 누를 때만 실행):
@@ -308,7 +310,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
   DAW 버튼은 이 기기에서 DAW를 써 본 적이 있을 때만 보인다(`dawUsed()`).
   **발매곡은 넘기지 않는다**(`st.released` — 분석·리포트만). 받는 두 페이지가 WAV로 저장할 수 있기 때문(2026-12 사용자 결정, Lumen의 `exportLocked()`와 같은 뜻).
 - 스캔 결과는 저장하지 않는다. `localhost`에서만 `window.__scan`.
-- 캐시 버스팅: `index.html`의 `scan.css?v=`·`measure.js?v=`·`facts.js?v=`·`score.js?v=`·`notes.js?v=`·`scan.js?v=`·`sheet.js?v=`(와 `../lumen/`의 `analysis.js`·`form.js`·`stems.js`), `scan.js`의 `worker.js?v=`, `notes.js`의 `bp-worker.js?v=`, `sheet.js`의 `vendor/abcjs-basic-min.js?v=`, `worker.js`의 `measure.js?v=`·`../mastering/dsp.js?v=`.
+- 캐시 버스팅: `index.html`의 `scan.css?v=`·`measure.js?v=`·`facts.js?v=`·`score.js?v=`·`notes.js?v=`·`scan.js?v=`·`sheet.js?v=`(와 `../lumen/`의 `analysis.js`·`form.js`·`stems.js`), `scan.js`의 `worker.js?v=`, `notes.js`의 `bp-worker.js?v=`, `sheet.js`의 `vendor/abcjs-basic-min.js?v=`, `worker.js`의 `measure.js?v=`·`flaws.js?v=`·`../mastering/dsp.js?v=`.
 
 ### Mastering (`mastering/`)
 - `dsp.js`(순수 JS 신호처리, `window.RDSP`)를 메인 스레드와 `worker.js`(`importScripts("dsp.js?v=1")`)가 함께 사용.

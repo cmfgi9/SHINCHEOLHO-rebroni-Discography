@@ -23,22 +23,23 @@
   function fail(msg) { $("#error").textContent = msg || ""; $("#error").hidden = !msg; }
 
   // ---------- Worker ----------
-  let worker = null, wid = 0, wait = null;
-  function measure(chs, fs, onProgress) {
-    if (wait) { worker.terminate(); worker = null; wait.reject(new Error("stale")); wait = null; } // 앞의 곡은 그만 잰다
+  let worker = null, wid = 0, wait = null, late = null; // late = 뒤이어 올 고음 결함 결과
+  function measure(chs, fs, onProgress, onFlaws) {
+    if (wait || late) { worker.terminate(); worker = null; if (wait) wait.reject(new Error("stale")); wait = late = null; } // 앞의 곡은 그만 잰다
     if (!worker) {
-      worker = new Worker("worker.js?v=1");
+      worker = new Worker("worker.js?v=2");
       worker.onmessage = (e) => {
         const r = e.data;
+        if (r.type === "flaws") { if (late && late.id === r.id) { const l = late; late = null; l.onFlaws(r.x); } return; }
         if (!wait || r.id !== wait.id) return;
         if (r.type === "progress") { wait.onProgress(r.p); return; }
         const w = wait; wait = null;
-        if (r.type === "done") w.resolve(r.m); else w.reject(new Error(r.message));
+        if (r.type === "done") { late = w; w.resolve(r.m); } else w.reject(new Error(r.message));
       };
-      worker.onerror = (e) => { const w = wait; wait = null; worker = null; if (w) w.reject(new Error(e.message || "측정 중 오류가 났습니다(메모리 부족일 수 있습니다).")); };
+      worker.onerror = (e) => { const w = wait, l = late; wait = late = null; worker = null; if (l) l.onFlaws(null); if (w) w.reject(new Error(e.message || "측정 중 오류가 났습니다(메모리 부족일 수 있습니다).")); };
     }
     return new Promise((resolve, reject) => {
-      wait = { id: ++wid, resolve, reject, onProgress };
+      wait = { id: ++wid, resolve, reject, onProgress, onFlaws };
       worker.postMessage({ id: wid, chs, fs }, chs.map((c) => c.buffer));
     });
   }
@@ -57,7 +58,7 @@
     stop(true); fail(""); window.SCANSHEET.reset();
     $("#result").hidden = true;
     $("#sc").classList.remove("has-result");
-    Object.assign(st, { name, ext, released, blob: null, buf: null, file: null, m: null, mus: null, notes: [], finds: [], groups: [] });
+    Object.assign(st, { name, ext, released, flaws: undefined, blob: null, buf: null, file: null, m: null, mus: null, notes: [], finds: [], groups: [] });
     try {
       busy("음원을 여는 중 · Opening", 0.03);
       const blob = await getBlob();
@@ -70,7 +71,8 @@
       Object.assign(file, { size: blob.size, channels: buf.numberOfChannels, rate: file.rate || 0 });
       busy("소리를 재는 중 · Measuring", 0.1);
       const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
-      const m = await measure([L.slice(), R.slice()], buf.sampleRate, (p) => { if (!stale()) busy("소리를 재는 중 · Measuring", 0.1 + 0.25 * p); });
+      const m = await measure([L.slice(), R.slice()], buf.sampleRate, (p) => { if (!stale()) busy("소리를 재는 중 · Measuring", 0.1 + 0.25 * p); },
+        (x) => { if (stale() || !st.m) return; st.flaws = x; renderFinds(); });
       if (stale()) return;
       if (!isFinite(m.an.loud.integrated)) throw new Error("소리가 거의 없는 음원입니다.");
       Object.assign(st, { blob, buf, file, m });
@@ -140,19 +142,22 @@
   }
 
   function renderFinds() {
-    st.finds = F.findings(st.file, st.m);
+    st.finds = F.findings(st.file, st.m, st.flaws);
+    const more = st.flaws === undefined ? [el("li", "is-info sc-more", "고음이 상한 곳과 울리는 곳을 더 찾고 있어요")] : []; // null = 찾지 못함(오류)
     $("#finds").replaceChildren(...st.finds.map((f) => {
       const li = el("li", "is-" + f.lv), body = el("div");
       body.append(el("strong", "", f.title), el("p", "", f.text));
       li.append(body);
-      if (f.t != null) {
-        const b = el("button", "sc-jump", `${time(f.t)} 듣기`);
+      const jumps = el("div", "sc-jumps");
+      for (const t of f.ts || (f.t != null ? [f.t] : [])) {
+        const b = el("button", "sc-jump", `${time(t)} 듣기`);
         b.type = "button";
-        b.addEventListener("click", () => { start(Math.max(0, f.t - (f.t > 1 ? 0.5 : 0))); $(".sc-scan").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" }); });
-        li.append(b);
+        b.addEventListener("click", () => { start(Math.max(0, t - (t > 1 ? 0.5 : 0))); $(".sc-scan").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" }); });
+        jumps.append(b);
       }
+      if (jumps.childElementCount) li.append(jumps);
       return li;
-    }));
+    }), ...more);
   }
 
   // 속성 표: [이름, 값, 설명] — 리포트도 이것을 그대로 쓴다
