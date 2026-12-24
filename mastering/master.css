@@ -97,3 +97,24 @@
 
 .panel .btn { width: 100%; }
 em { font-style: normal; }
+
+/* 울림 줄이기 */
+.mlayout .tabs { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 480px) { .mlayout .tab { padding-inline: 2px; font-size: 12px; white-space: nowrap; } }
+.ring-hint { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font-size: 13px; }
+.ring-hint[hidden], .ring-edit[hidden] { display: none; }
+.ring-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ring-list li { display: flex; align-items: center; gap: 4px; padding-left: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.ring-list li.on { border-color: var(--accent); }
+.ring-list input { width: 18px; height: 18px; accent-color: var(--accent); }
+.ring-list button { border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.ring-name { flex: 1; min-width: 0; padding: 11px 8px; text-align: left; font-variant-numeric: tabular-nums; }
+.ring-list .ring-del { padding: 11px 14px; color: var(--muted); }
+.ring-edit { display: grid; gap: 14px; }
+.ring-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ring-row input { width: 100%; min-width: 0; }
+#ring-canvas { height: 150px; cursor: crosshair; }
+.ring-peaks { display: flex; flex-wrap: wrap; gap: 6px; }
+.ring-peaks button { padding: 7px 11px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ring-peaks button.on { border-color: var(--accent); color: var(--text); }
+.seg button[aria-pressed="true"] { font-weight: 600; }

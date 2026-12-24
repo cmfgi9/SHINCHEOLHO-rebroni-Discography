@@ -10,7 +10,7 @@
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml">
   <!-- 파일 수정 배포 시 ?v= 숫자를 올려주면 브라우저 캐시가 즉시 갱신됩니다 -->
   <link rel="stylesheet" href="../visualizer/viz.css?v=1">
-  <link rel="stylesheet" href="master.css?v=1">
+  <link rel="stylesheet" href="master.css?v=2">
 </head>
 
 <body>
@@ -74,6 +74,7 @@
         <button class="tab active" data-tab="source" role="tab">🎵 음원</button>
         <button class="tab" data-tab="ai" role="tab">🤖 AI 분석</button>
         <button class="tab" data-tab="tune" role="tab">🎛 조정</button>
+        <button class="tab" data-tab="ring" role="tab">🔔 울림</button>
         <button class="tab" data-tab="export" role="tab">💾 추출</button>
       </nav>
 
@@ -154,6 +155,39 @@
         <p class="muted small">값을 바꾸면 잠시 후 자동으로 다시 마스터링합니다.</p>
       </div>
 
+      <!-- 울림 줄이기 -->
+      <div class="tabpane" data-pane="ring">
+        <p class="muted small">금속성으로 길게 울리는 고음을 골라, 주변보다 솟은 만큼만 줄입니다. 울림과 악기의 높은 음은 기계가 가르기 어려우니 꼭 들어 보고 켜 주세요.</p>
+        <p class="ring-hint" id="ring-hint" hidden>음원 스캐너가 찾은 곳을 가져왔습니다. 들어 보고 켠 곳만 마스터에 적용됩니다.</p>
+        <ul id="ring-list" class="ring-list"></ul>
+        <p class="muted small" id="ring-empty"></p>
+        <button type="button" id="ring-add" class="btn" disabled>＋ 지금 재생 위치에 추가</button>
+
+        <div id="ring-edit" class="ring-edit" hidden>
+          <div class="ring-row">
+            <label class="field">시작 (초) <input id="ring-t0" type="number" min="0" step="0.1" inputmode="decimal"></label>
+            <label class="field">끝 (초) <input id="ring-t1" type="number" min="0" step="0.1" inputmode="decimal"></label>
+            <label class="field">주파수 (Hz) <input id="ring-f" type="number" min="1000" max="16000" step="10" inputmode="numeric"></label>
+          </div>
+          <div class="field">
+            <span>이 구간의 고음 <em class="muted">— 뾰족한 곳을 눌러 고르세요</em></span>
+            <canvas id="ring-canvas" class="chart" aria-label="고른 구간의 주파수 그래프. 주파수 칸이나 아래 버튼으로도 고를 수 있습니다"></canvas>
+            <div class="ring-peaks" id="ring-peaks" role="group" aria-label="솟은 자리"></div>
+          </div>
+          <label class="field">줄이는 정도 <output id="ring-cut-out"></output>
+            <input id="ring-cut" type="range" min="3" max="24" step="1"></label>
+          <div class="field">
+            <span>비교해 듣기 <em class="muted">— 마스터링 전 소리로 이 구간만 되풀이합니다</em></span>
+            <div class="seg" id="ring-which">
+              <button type="button" data-v="src">원본</button><button type="button" data-v="tamed">줄임</button><button type="button" data-v="cut">깎인 소리</button>
+            </div>
+            <button type="button" id="ring-play" class="btn">▶ 되풀이해 듣기</button>
+            <p class="muted small">‘깎인 소리’는 크게 키워 들려 드립니다. 여기서 선율이 들리면 음악을 깎고 있는 것이니 정도를 낮추거나 끄세요.</p>
+          </div>
+          <label class="check"><input id="ring-on" type="checkbox"> 마스터에 적용</label>
+        </div>
+      </div>
+
       <!-- 추출 -->
       <div class="tabpane" data-pane="export">
         <div class="field">
@@ -179,7 +213,9 @@
   </main>
 
   <script src="dsp.js?v=1"></script>
-  <script src="master.js?v=4"></script>
+  <script src="ring.js?v=1"></script>
+  <script src="ring-panel.js?v=1"></script>
+  <script src="master.js?v=5"></script>
 </body>
 
 </html>

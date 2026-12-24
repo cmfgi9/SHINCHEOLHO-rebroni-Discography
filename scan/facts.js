@@ -107,7 +107,7 @@
       else if (H.spots.length) add("info", `고음이 거칠게 들릴 수 있는 곳 ${H.spots.length}곳`, "고음 일부가 잘게 빠져 있습니다. 스치거나 보글거리는 소리가 나는지 들어 보세요. 효과음이나 편곡 때문일 수도 있습니다.", { ts: early(H.spots) });
       const ring = flaws.rings.filter((r) => !r.harmonic);
       if (ring.length) add("info", `금속성 울림이 의심되는 곳 ${ring.length}곳`,
-        `${[...new Set(ring.slice(0, 3).map((r) => khz(r.f)))].join(", ")} 자리가 3초쯤 꺼지지 않고 솟아 있습니다. 귀에 거슬리는지 들어 보세요. 종·심벌·신스처럼 원래 그런 소리일 수도 있습니다.`, { ts: early(ring) });
+        `${[...new Set(ring.slice(0, 3).map((r) => khz(r.f)))].join(", ")} 자리가 3초쯤 꺼지지 않고 솟아 있습니다. 귀에 거슬리는지 들어 보세요. 종·심벌·신스처럼 원래 그런 소리일 수도 있습니다. 내 파일이면 Mastering의 ‘울림’ 탭에서 이 자리만 줄일 수 있습니다.`, { ts: early(ring) });
     }
 
     if (m.dualMono) add("info", "좌우가 똑같은 모노 음원", "스테레오 파일이지만 두 채널의 소리가 같습니다.");

@@ -27,7 +27,7 @@
   function measure(chs, fs, onProgress, onFlaws) {
     if (wait || late) { worker.terminate(); worker = null; if (wait) wait.reject(new Error("stale")); wait = late = null; } // 앞의 곡은 그만 잰다
     if (!worker) {
-      worker = new Worker("worker.js?v=2");
+      worker = new Worker("worker.js?v=3");
       worker.onmessage = (e) => {
         const r = e.data;
         if (r.type === "flaws") { if (late && late.id === r.id) { const l = late; late = null; l.onFlaws(r.x); } return; }
@@ -481,7 +481,9 @@
       return !!indexedDB.databases && (await indexedDB.databases()).some((d) => d.name === "rebroni-daw");
     } catch (e) { return false; }
   }
-  $("#to-master").addEventListener("click", () => { if (st.blob && !st.released) send({ name: st.name + st.ext, blob: st.blob }, "../mastering/?from=scan"); });
+  // 찾은 울림의 자리도 넘긴다 → Mastering의 울림 탭에 꺼진 후보로 들어간다
+  const ringSpots = () => (st.flaws ? st.flaws.rings : []).filter((r) => !r.harmonic).slice(0, 8).map(({ t0, t1, f }) => ({ t0, t1, f }));
+  $("#to-master").addEventListener("click", () => { if (st.blob && !st.released) send({ name: st.name + st.ext, blob: st.blob, rings: ringSpots() }, "../mastering/?from=scan"); });
   $("#to-daw").addEventListener("click", () => {
     if (!st.blob || st.released) return;
     const u = st.mus, t = u && u.tempo;

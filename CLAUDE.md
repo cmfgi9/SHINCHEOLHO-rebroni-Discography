@@ -293,7 +293,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 빌드 없는 일반 스크립트. `../mastering/dsp.js`(`RDSP`)와 `../lumen/analysis.js`·`form.js`(`MV`)를 **그대로 불러 쓴다** — 그 파일의 `?v=`를 올리면 `scan/index.html`(dsp.js는 `scan/worker.js`도)을 같은 숫자로 맞추고 스캐너도 확인한다.
   - `measure.js`(`SCANM`): `sniff`(파일 머리에서 형식·표본화율·비트), `measure`(음량·파형·클리핑·무음·스테레오·스펙트로그램·고음 절벽 `cutoff`). `worker.js`에서 실행.
   - `flaws.js`(`SCANX`): 고음 결함 두 가지를 찾아 '들어 볼 곳'으로만 알린다 — `holes`(센 압축으로 고음이 잘게 빠진 곳), `rings`(고음 한 자리가 3초쯤 꺼지지 않는 금속성 울림, 높은 음의 배음은 `harmonic`으로 빼고 알림). Worker가 측정 결과(`done`)를 먼저 보내고 이것은 `flaws` 메시지로 뒤이어 보낸다.
-    문턱값은 발매곡, 울림을 넣은 곡, 여러 비트레이트로 압축한 곡, 직접 들은 결과로 맞췄다 — 바꾸면 다시 잰다. 치찰음·뭉개짐·잡음·좌우 흔들림은 시험에서 음악과 가르지 못하거나 고쳐도 나아지지 않아 넣지 않았다. **자동 복원은 하지 않는다**(배음을 깎을 위험).
+    문턱값은 발매곡, 울림을 넣은 곡, 여러 비트레이트로 압축한 곡, 직접 들은 결과로 맞췄다 — 바꾸면 다시 잰다. 치찰음·뭉개짐·잡음·좌우 흔들림은 시험에서 음악과 가르지 못하거나 고쳐도 나아지지 않아 넣지 않았다. **자동 복원은 하지 않는다**(배음을 깎을 위험). 사람이 듣고 고르는 줄이기는 Mastering의 울림 탭이 맡는다.
   - `facts.js`(`SCANF`): `music(A)`(빠르기 직선 맞춤·카멜롯·화음 비율·음역), `findings`(살펴볼 점과 문턱값), `report`. 멜로디가 거의 없는 되풀이는 후렴이라 부르지 않는다.
   - `scan.js`: 디코딩 → Worker 측정(먼저 보여 줌) → 메인 스레드 음악 분석 → 그림·표. 새 곡을 고르면 `gen`이 올라가 앞의 작업은 버린다.
 - **악보 초안**(`#sheet`, [악보 만들기]를 누를 때만 실행):
@@ -313,7 +313,10 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 캐시 버스팅: `index.html`의 `scan.css?v=`·`measure.js?v=`·`facts.js?v=`·`score.js?v=`·`notes.js?v=`·`scan.js?v=`·`sheet.js?v=`(와 `../lumen/`의 `analysis.js`·`form.js`·`stems.js`), `scan.js`의 `worker.js?v=`, `notes.js`의 `bp-worker.js?v=`, `sheet.js`의 `vendor/abcjs-basic-min.js?v=`, `worker.js`의 `measure.js?v=`·`flaws.js?v=`·`../mastering/dsp.js?v=`.
 
 ### Mastering (`mastering/`)
-- `dsp.js`(순수 JS 신호처리, `window.RDSP`)를 메인 스레드와 `worker.js`(`importScripts("dsp.js?v=1")`)가 함께 사용.
+- `dsp.js`(순수 JS 신호처리, `window.RDSP`)를 메인 스레드와 `worker.js`(`importScripts("dsp.js?v=1", "ring.js?v=1")`)가 함께 사용.
+- **울림 줄이기**(울림 탭): `ring.js`(`RRING`)가 고른 구간·주파수(±60Hz)에서 주변보다 솟은 만큼만 깎고, 깎을 소리만 원본에서 빼므로 그 밖은 한 샘플도 바뀌지 않는다. 마스터링 체인 **앞**에서 Worker가 적용한다. `ring-panel.js`(`RINGPANEL`)는 고르기와 원본·줄임·깎인 소리 비교 재생.
+  스캐너가 넘긴 자리(`pending`의 `rings: [{ t0, t1, f }]`)도 **꺼진 후보**로만 넣는다. 울림과 악기의 배음을 기계가 다 가르지 못하므로 자동으로 켜지 않는다.
+  캐시 버스팅: `mastering/index.html`의 `ring.js?v=`·`ring-panel.js?v=`·`master.js?v=`·`master.css?v=`, `worker.js`의 `ring.js?v=`, `master.js`의 `worker.js?v=`.
   무거운 분석·처리는 Worker에서 실행.
 - 처리 체인: EQ → 컴프레서 → 새츄레이션 → M/S 스테레오 → 트루피크 리미터 → 목표 라우드니스.
 - 스타일은 `../visualizer/viz.css`를 공유하고 `master.css`로 덧붙임.
