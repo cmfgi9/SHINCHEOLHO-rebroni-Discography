@@ -265,5 +265,5 @@
     return { an: loud, wave, time, clip, spec, dualMono: same };
   }
 
-  root.SCANM = { sniff, measure, mel, unmel, BANDS };
+  root.SCANM = { sniff, measure, makeFFT, mel, unmel, BANDS };
 })(typeof self !== "undefined" ? self : this);

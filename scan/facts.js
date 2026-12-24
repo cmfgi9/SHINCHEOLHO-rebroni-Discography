@@ -80,8 +80,8 @@
     });
   }
 
-  /* → [{ lv: 'bad'|'warn'|'info'|'ok', title, text, t?(들어 볼 자리), fix?: 'mastering'|'edit' }] */
-  function findings(file, m) {
+  /* → [{ lv: 'bad'|'warn'|'info'|'ok', title, text, t?(들어 볼 자리) 또는 ts?(여러 자리), fix?: 'mastering'|'edit' }] */
+  function findings(file, m, flaws) {
     const { an, time: T, clip, spec } = m, out = [], add = (lv, title, text, o) => out.push(Object.assign({ lv, title, text }, o));
     const I = an.loud.integrated;
 
@@ -99,6 +99,16 @@
         ? `${file.format} 파일이지만 그 위의 소리가 없습니다. 압축 음원에서 바꾼 파일이거나, 만들 때부터 고음이 비어 있던 소리일 수 있습니다. 원본 파일이 따로 있는지 확인해 보세요.`
         : "압축하면서 높은 고음이 잘렸습니다. 마스터링에는 압축 전 WAV를 쓰는 것이 좋습니다.");
     if (file.rate > 50000 && spec.cutoff && spec.cutoff < 23000) add("info", `${khz(file.rate)} 파일이지만 실제 소리는 ${khz(spec.cutoff)}까지`, "높은 표본화율로 바꾸기만 한 파일일 수 있습니다. 용량만 커지고 소리는 달라지지 않습니다.");
+
+    if (flaws) {
+      const early = (list) => list.slice(0, 3).map((s) => s.t).sort((a, b) => a - b), H = flaws.holes;
+      if (H.wide) add(file.lossy === false ? "warn" : "info", `고음이 군데군데 빠져 있음 (곡의 ${Math.round(H.share * 100)}%)`,
+        "센 압축을 거친 음원에서 흔한 손상으로, 고음이 거칠게 스치거나 보글거리는 소리로 들릴 수 있습니다. " + (file.lossy === false ? `${file.format} 파일이지만 압축 음원에서 바꾼 것일 수 있으니 원본을 찾아보세요.` : "마스터링에는 압축 전 WAV를 쓰는 것이 좋습니다."), { ts: early(H.spots) });
+      else if (H.spots.length) add("info", `고음이 거칠게 들릴 수 있는 곳 ${H.spots.length}곳`, "고음 일부가 잘게 빠져 있습니다. 스치거나 보글거리는 소리가 나는지 들어 보세요. 효과음이나 편곡 때문일 수도 있습니다.", { ts: early(H.spots) });
+      const ring = flaws.rings.filter((r) => !r.harmonic);
+      if (ring.length) add("info", `금속성 울림이 의심되는 곳 ${ring.length}곳`,
+        `${[...new Set(ring.slice(0, 3).map((r) => khz(r.f)))].join(", ")} 자리가 3초쯤 꺼지지 않고 솟아 있습니다. 귀에 거슬리는지 들어 보세요. 종·심벌·신스처럼 원래 그런 소리일 수도 있습니다.`, { ts: early(ring) });
+    }
 
     if (m.dualMono) add("info", "좌우가 똑같은 모노 음원", "스테레오 파일이지만 두 채널의 소리가 같습니다.");
     else {
@@ -134,7 +144,7 @@
       L.push("");
     }
     L.push("[살펴볼 점]");
-    for (const f of finds) L.push(`- ${f.title}${f.t != null ? ` [${time(f.t)}]` : ""}\n  ${f.text}`);
+    for (const f of finds) L.push(`- ${f.title}${f.ts && f.ts.length ? ` [${f.ts.map(time).join(", ")}]` : f.t != null ? ` [${time(f.t)}]` : ""}\n  ${f.text}`);
     L.push("", "빠르기·조성·화음·멜로디·구성은 소리를 듣고 추정한 값입니다.", "music.rebroni.com/scan — 음원은 기기 밖으로 전송되지 않았습니다.");
     return L.join("\n");
   }
