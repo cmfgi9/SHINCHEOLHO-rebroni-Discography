@@ -197,6 +197,35 @@ body.recording .tl { box-shadow: inset 0 0 0 2px rgba(255, 90, 90, .6); }
 #exp-msg.warn { color: var(--warn); }
 .card a { color: var(--muted); }
 
+/* 제작 기록 */
+.record { grid-column: 1 / -1; }
+.rec-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px 22px; align-items: start; }
+.rec-col { display: grid; gap: 10px; min-width: 0; }
+.card textarea {
+  grid-column: 1 / -1; width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--text); font: inherit; font-size: 14px; line-height: 1.6; resize: vertical;
+}
+#rec-areas { display: grid; gap: 6px; }
+.area { border-radius: 10px; background: var(--panel-2); padding: 0 12px; }
+.area summary { display: flex; align-items: center; gap: 8px; padding: 10px 0; cursor: pointer; font-size: 14px; list-style: none; }
+.area summary::-webkit-details-marker { display: none; }
+.area summary::after { content: "▾"; color: var(--muted); }
+.area[open] summary::after { content: "▴"; }
+.area .state { margin-left: auto; font-size: 12px; color: var(--muted); }
+.area .state.no { color: var(--warn); }
+.area > .field, .area .ai-only .field { margin-bottom: 10px; }
+.area textarea, .area input, .area .select { background: var(--panel); }
+.area .ai-only[hidden], #rec-todo-wrap[hidden] { display: none; }
+.area .share .num { flex: none; width: 72px; }
+.todo { margin: 4px 0 0; padding-left: 18px; color: var(--warn); display: grid; gap: 3px; }
+#rec-doc { width: min(960px, 96vw); height: 92vh; max-height: none; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); }
+#rec-doc[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; justify-items: end; }
+#rec-doc::backdrop { background: rgba(0, 0, 0, .6); }
+#rec-doc iframe { width: 100%; height: 100%; border: 0; border-radius: 8px; background: #fff; }
+#rec-msg { overflow-wrap: anywhere; }
+#rec-msg.ok { color: var(--ok); }
+#rec-msg.warn { color: var(--warn); }
+
 .keys { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 18px; max-width: 1400px; margin: 0 auto; width: 100%; }
 
 .busy { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, .45); }

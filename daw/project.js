@@ -10,7 +10,7 @@
 //   duck   = true면 이 트랙의 클립이 나오는 동안 다른 트랙을 duck.db만큼 낮춘다(내레이션용)
 // clip    = { id, src, name, start(타임라인 초), offset(원본 안 시작 초), dur(초), gain(dB), fadeIn, fadeOut, mute }
 //   mute   = 쉬는 테이크(같은 자리에 녹음한 다른 테이크를 고르면 켜짐)
-// source  = { id, name, blob, buffer(AudioBuffer), peaks }  ← 원본 음원. 프로젝트 JSON에는 id만 들어간다.
+// source  = { id, name, blob, rec(마이크 녹음), buffer(AudioBuffer), peaks }  ← 원본 음원. 프로젝트 JSON에는 id만 들어간다.
 
 export const COLORS = ["#00e5ff", "#ff2bd6", "#6dffb0", "#ffcf6d", "#a98bff", "#ff8a5c", "#5cc8ff", "#ff6d8a"];
 export const HUMAN_COLOR = "#ff5a5a";
@@ -170,7 +170,7 @@ export class History {
 }
 
 // ---------- 기기 저장 (IndexedDB "rebroni-daw") ----------
-// sources: 원본 음원 파일(Blob) / meta: "project" → 프로젝트 JSON 문자열
+// sources: 원본 음원 파일(Blob) / meta: "project" → 프로젝트 JSON 문자열(제작 기록 포함), "file:<id>" → 제작 기록에 붙인 증빙 파일(Blob)
 // 서버로 보내지 않는다. 새로고침·다른 페이지(마스터링) 다녀오기 후에도 작업을 이어 하기 위함.
 let dbp = null;
 function db() {
@@ -199,10 +199,13 @@ function tx(store, mode, fn) {
 }
 
 export const store = {
-  saveSource: (s) => tx("sources", "readwrite", (o) => o.put({ id: s.id, name: s.name, blob: s.blob }, s.id)),
+  saveSource: (s) => tx("sources", "readwrite", (o) => o.put({ id: s.id, name: s.name, blob: s.blob, rec: !!s.rec }, s.id)),
   deleteSource: (id) => tx("sources", "readwrite", (o) => o.delete(id)),
   loadSources: () => tx("sources", "readonly", (o) => o.getAll()),
   saveProject: (json) => tx("meta", "readwrite", (o) => o.put(json, "project")),
+  saveFile: (id, blob) => tx("meta", "readwrite", (o) => o.put(blob, "file:" + id)),
+  loadFile: (id) => tx("meta", "readonly", (o) => o.get("file:" + id)),
+  deleteFile: (id) => tx("meta", "readwrite", (o) => o.delete("file:" + id)),
   loadProject: () => tx("meta", "readonly", (o) => o.get("project")),
   clear: () => Promise.all([tx("sources", "readwrite", (o) => o.clear()), tx("meta", "readwrite", (o) => o.clear())]),
 };

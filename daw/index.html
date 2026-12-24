@@ -11,7 +11,7 @@
   <link rel="icon" href="../visualizer/icon.svg" type="image/svg+xml">
   <!-- 파일 수정 배포 시 ?v= 숫자를 올려주면 브라우저 캐시가 즉시 갱신됩니다 -->
   <link rel="stylesheet" href="../visualizer/viz.css?v=1">
-  <link rel="stylesheet" href="daw.css?v=5">
+  <link rel="stylesheet" href="daw.css?v=6">
 </head>
 
 <body>
@@ -211,6 +211,39 @@
       <p class="muted small" id="exp-msg"></p>
       <p class="muted small">음원은 이 브라우저 안에서만 처리됩니다. MP3 인코딩: LAME (<a href="vendor/README.md">lamejs, LGPL</a>)</p>
     </section>
+
+    <!-- 제작 기록 -->
+    <section class="card record" id="record-card">
+      <div class="card-head"><strong>제작 기록</strong><span class="muted small" id="rec-count"></span></div>
+      <p class="muted small">내가 만든 것과 AI가 만든 것을 나눠 적어 두는 자료입니다. 편집 이력과 녹음 날짜는 자동으로 남고, 아래 칸은 직접 적습니다. 모두 이 기기에만 저장됩니다.</p>
+      <div class="rec-cols">
+        <div class="rec-col">
+          <label class="field">곡 제목 <input type="text" id="rec-title" maxlength="80"></label>
+          <label class="field">만든 사람 <input type="text" id="rec-artist" maxlength="80"></label>
+          <div id="rec-areas"></div>
+        </div>
+        <div class="rec-col">
+          <label class="field">가사 <textarea id="rec-lyrics" rows="12" placeholder="고칠 때마다 그때의 가사와 시각이 함께 남습니다"></textarea></label>
+          <label class="field">메모 <textarea id="rec-memo" rows="2" maxlength="4000" placeholder="곡을 만든 계기나 참고할 점"></textarea></label>
+        </div>
+        <div class="rec-col">
+          <div class="row"><span class="small">증빙 파일</span>
+            <label class="btn small" for="rec-file" title="가사 초안, Suno 화면 캡처, 마스터링한 완성본 등">＋ 넣기</label>
+            <input id="rec-file" type="file" multiple hidden></div>
+          <ul class="src-list" id="rec-files"></ul>
+          <p class="muted small">가사 초안, Suno 화면 캡처, 허밍 원본, 마스터링한 완성본 등</p>
+          <div id="rec-todo-wrap" hidden><b class="small" id="rec-todo-n"></b><ul class="todo small" id="rec-todo"></ul></div>
+          <label class="check"><input type="checkbox" id="rec-mix" checked> 지금 편집본(MP3)도 넣기</label>
+          <label class="check"><input type="checkbox" id="rec-src"> <span>불러온 음원 원본도 넣기 <span class="muted" id="rec-src-size"></span></span></label>
+          <div class="row">
+            <button class="btn primary" id="rec-zip">ZIP으로 내보내기</button>
+            <button class="btn" id="rec-view">문서 미리 보기</button>
+          </div>
+          <p class="muted small" id="rec-msg" role="status"></p>
+          <p class="muted small">내 녹음 원본은 늘 들어갑니다. 신고할 때 참고하는 자료이며, 등록이나 저작권 인정을 보장하지 않습니다.</p>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="keys muted small">
@@ -218,9 +251,11 @@
     <button class="btn small ghost" id="btn-new">새 프로젝트</button>
   </footer>
 
+  <dialog id="rec-doc" aria-label="제작 기록 미리 보기"><button class="btn small">닫기</button><iframe sandbox="" title="제작 기록 문서"></iframe></dialog>
+
   <div class="busy" id="busy" hidden><div class="busy-box"><span id="busy-msg">처리 중…</span><div class="progress"><i id="busy-bar"></i></div></div></div>
 
-  <script type="module" src="daw.js?v=9"></script>
+  <script type="module" src="daw.js?v=10"></script>
 </body>
 
 </html>
