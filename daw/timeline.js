@@ -1,6 +1,6 @@
 // Rebroni Light DAW — 타임라인 (눈금자·트랙 레인 캔버스, 클립 선택·이동·트림·페이드 핸들)
 import { peakRange, clipEnvelope, audible } from "./engine.js?v=3";
-import { MIN_CLIP, clampFades, beatLen, barLen, nearestGrid, sortMarkers } from "./project.js?v=3";
+import { MIN_CLIP, clampFades, beatLen, barLen, nearestGrid, sortMarkers } from "./project.js?v=4";
 
 export const TRACK_H = 104;
 export const RULER_H = 40;

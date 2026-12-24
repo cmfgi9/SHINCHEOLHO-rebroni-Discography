@@ -1,11 +1,13 @@
 // Rebroni Light DAW — 화면 연결 (트랙 헤더 · 툴바 · 클립 속성 · 음원 목록 · 내보내기 · 단축키)
 import { Engine, computePeaks, projectLength, dbToGain } from "./engine.js?v=3";
 import { newProject, newTrack, newClip, findClip, splitClip, clampFades, uid, History, store, upgrade, ORIGINS,
-  barLen, barBeat, sortMarkers, sectionOf, duplicateRange, deleteRange, overlapping } from "./project.js?v=3";
-import { Timeline, TRACK_H, fmtTime, markColor } from "./timeline.js?v=4";
+  barLen, barBeat, sortMarkers, sectionOf, duplicateRange, deleteRange, overlapping } from "./project.js?v=4";
+import { Timeline, TRACK_H, fmtTime, markColor } from "./timeline.js?v=5";
 import { renderMix, guardPeak, peakOf, encodeWav, encodeMp3, download, sendToMastering } from "./export.js?v=3";
 import { Recorder, toBuffer } from "./recorder.js?v=1";
 import { planStems } from "./stems.js?v=1";
+import { upgradeRecord, describeChange, addLog } from "./record.js?v=1";
+import { initRecordPanel } from "./record-panel.js?v=1";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -15,8 +17,10 @@ const fmtPan = (p) => (Math.abs(p) < 0.01 ? "C" : (p < 0 ? "L" : "R") + Math.rou
 const safeName = (s) => (String(s || "").trim().replace(/[\\/:*?"<>|]+/g, "_") || "rebroni-mix");
 
 // ---------- 상태 ----------
+// 제작 기록(project.record)은 되돌리기 스냅샷에 넣지 않는다 — 편집을 되돌려도 적어 둔 글과 이력은 남아야 한다
+function withRecord(p) { p.record = upgradeRecord(p.record); return p; }
 const app = {
-  project: newProject(),
+  project: withRecord(newProject()),
   sources: new Map(),
   sel: { clip: null, track: null },
   history: new History(),
@@ -59,19 +63,27 @@ const playView = () => (app.rec.active
 const updateLive = () => engine.updateLive(playView());
 
 // 편집 한 번 = 되돌리기 한 단계
-function edit(fn, restart = true) {
+// label = 제작 기록에 남길 동작 이름 (없으면 전후를 비교한 내용만)
+function edit(fn, restart = true, label) {
   const before = snapshot();
   fn();
-  if (snapshot() === before) return;
+  const after = snapshot();
+  if (after === before) return;
   app.history.push(before);
+  logChange(before, after, label);
   afterChange(restart);
+}
+function logChange(before, after, label) {
+  const what = describeChange(before, after);
+  if (what) addLog(app.project.record, label ? `${label} — ${what}` : what);
 }
 // 슬라이더·드래그처럼 이어지는 편집: 시작할 때 한 번 기억하고 끝날 때 한 단계로 쌓는다
 let liveBefore = null;
 const beginLive = () => { if (liveBefore == null) liveBefore = snapshot(); };
 const endLive = (restart = false) => {
   if (liveBefore == null) return;
-  if (snapshot() !== liveBefore) { app.history.push(liveBefore); afterChange(restart); }
+  const after = snapshot();
+  if (after !== liveBefore) { app.history.push(liveBefore); logChange(liveBefore, after); afterChange(restart); }
   liveBefore = null;
 };
 app.commitStart = beginLive;
@@ -88,6 +100,7 @@ function afterChange(restart) {
   renderGrid();
   renderRecPanel();
   renderState();
+  recordPanel.refresh();
   // 녹음 중에는 재생을 다시 시작하지 않는다 (박자가 어긋남)
   if (restart && engine.playing && !app.rec.active) engine.play(app.project, app.sources, Math.max(0, engine.position));
 }
@@ -131,7 +144,7 @@ function scheduleSave() {
 async function saveNow() {
   clearTimeout(saveT);
   try {
-    await store.saveProject(snapshot());
+    await store.saveProject(JSON.stringify({ ...JSON.parse(snapshot()), record: app.project.record }));
     const d = new Date();
     setBadge(`자동 저장됨 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, "ok");
   } catch (e) {
@@ -153,9 +166,9 @@ function setBusy(msg, p) {
   $("#busy-bar").style.width = Math.round((p || 0) * 100) + "%";
 }
 
-async function decodeSource(id, name, blob) {
+async function decodeSource(id, name, blob, rec) {
   const buffer = await engine.decode(await blob.arrayBuffer());
-  const src = { id, name, blob, buffer, peaks: computePeaks(buffer) };
+  const src = { id, name, blob, rec: !!rec, buffer, peaks: computePeaks(buffer) };
   app.sources.set(id, src);
   return src;
 }
@@ -193,7 +206,7 @@ async function importBlobs(items, place, title) {
       }
     });
     if (app.project.name === "새 프로젝트") app.project.name = title || added[0].name;
-  });
+  }, true, "음원 불러오기");
   syncExportName();
   if (first) tl.fit();
 }
@@ -430,7 +443,7 @@ function splitAtPlayhead() {
     }
     // 선택이 없거나 재생 위치 밖이면: 재생 위치에 걸친 모든 클립
     for (const t of app.project.tracks) for (const c of t.clips.slice()) if (inside(c)) splitClip(t, c, at);
-  });
+  }, true, "자르기");
 }
 function duplicateClip() {
   const f = app.sel.clip && findClip(app.project, app.sel.clip);
@@ -439,7 +452,7 @@ function duplicateClip() {
     const copy = { ...f.clip, id: uid("c"), start: f.clip.start + f.clip.dur };
     f.track.clips.push(copy);
     app.sel.clip = copy.id;
-  });
+  }, true, "복제");
 }
 function deleteClip() {
   const f = app.sel.clip && findClip(app.project, app.sel.clip);
@@ -447,12 +460,12 @@ function deleteClip() {
   edit(() => { f.track.clips.splice(f.track.clips.indexOf(f.clip), 1); app.sel.clip = null; });
 }
 function undo() {
-  const s = app.history.undo(snapshot());
-  if (s) { restore(s); afterChange(true); }
+  const now = snapshot(), s = app.history.undo(now);
+  if (s) { restore(s); logChange(now, s, "되돌리기"); afterChange(true); }
 }
 function redo() {
-  const s = app.history.redo(snapshot());
-  if (s) { restore(s); afterChange(true); }
+  const now = snapshot(), s = app.history.redo(now);
+  if (s) { restore(s); logChange(now, s, "다시 하기"); afterChange(true); }
 }
 
 $("#btn-split").addEventListener("click", splitAtPlayhead);
@@ -565,6 +578,9 @@ function renderSources() {
       if (!confirm(`"${src.name}"을(를) 음원 목록에서 지울까요?\n되돌리기 기록도 함께 지워집니다.`)) return;
       app.sources.delete(src.id);
       store.deleteSource(src.id).catch(() => {});
+      addLog(app.project.record, `음원 목록에서 지움: ${src.name}`);
+      scheduleSave();
+      recordPanel.refresh();
       app.history.clear();
       renderSources();
       renderState();
@@ -656,7 +672,7 @@ $$("#exp-format button").forEach((b) => b.addEventListener("click", () => {
   $("#exp-kbps-wrap").hidden = expFormat !== "mp3";
 }));
 function syncExportName() { $("#exp-name").value = app.project.name; }
-$("#exp-name").addEventListener("change", (e) => { app.project.name = e.target.value.trim() || "rebroni-mix"; scheduleSave(); });
+$("#exp-name").addEventListener("change", (e) => { app.project.name = e.target.value.trim() || "rebroni-mix"; scheduleSave(); recordPanel.load(); });
 
 async function doExport(toMastering) {
   if (engine.playing) { engine.stop(); renderState(); }
@@ -708,6 +724,13 @@ async function doExport(toMastering) {
 }
 $("#exp-btn").addEventListener("click", () => doExport(false));
 $("#exp-master").addEventListener("click", () => doExport(true));
+
+// ---------- 제작 기록 ----------
+const recordPanel = initRecordPanel({
+  app, store, settings, saveSettings, setBusy, setBadge, safeName, save: scheduleSave,
+  rename: (name) => { edit(() => { app.project.name = name; }, false); syncExportName(); },
+  stop: () => { if (engine.playing) { engine.stop(); renderState(); } },
+});
 
 // ---------- 박자 격자 ----------
 function renderGrid() {
@@ -820,14 +843,14 @@ $("#mk-dup").addEventListener("click", () => {
   const sec = app.selMarker && sectionOf(app.project, app.selMarker, projectLength(app.project));
   if (!sec) return;
   let copy = null;
-  edit(() => { copy = duplicateRange(app.project, sec.a, sec.b); });
+  edit(() => { copy = duplicateRange(app.project, sec.a, sec.b); }, true, `구간 복제 "${sec.marker.name}"`);
   if (copy) app.selectMarker(copy.id);
 });
 $("#mk-cut").addEventListener("click", () => {
   const sec = app.selMarker && sectionOf(app.project, app.selMarker, projectLength(app.project));
   if (!sec) return;
   if (!confirm(`"${sec.marker.name}" 구간(${fmtTime(sec.b - sec.a, false)})을 모든 트랙에서 지우고 뒤쪽을 당길까요? (되돌리기 가능)`)) return;
-  edit(() => { deleteRange(app.project, sec.a, sec.b); });
+  edit(() => { deleteRange(app.project, sec.a, sec.b); }, true, `구간 지우기 "${sec.marker.name}"`);
   app.selectMarker(null);
 });
 
@@ -993,7 +1016,7 @@ async function stopRecording() {
   const n = t.clips.filter((c) => / 테이크 \d+$/.test(c.name)).length + 1;
   const name = `${t.name} 테이크 ${n}`;
   // 원본은 지연 부분까지 그대로 보관하고, 클립이 지연만큼 건너뛴다(비파괴)
-  const src = { id: uid("s"), name, blob: encodeWav(buffer, 24), buffer, peaks: computePeaks(buffer) };
+  const src = { id: uid("s"), name, blob: encodeWav(buffer, 24), rec: true, buffer, peaks: computePeaks(buffer) };
   app.sources.set(src.id, src);
   store.saveSource(src).catch(() => setBadge("녹음 저장 실패 — 저장 공간 부족?", "warn"));
   edit(() => {
@@ -1004,7 +1027,7 @@ async function stopRecording() {
     t.clips.push(c);
     app.sel.clip = c.id;
     app.sel.track = t.id;
-  }, false);
+  }, false, `녹음 "${name}" ${fmtTime(buffer.duration, false)}`);
   tl.follow(r.from);
   updateClock(); tl.drawPlayhead();
 }
@@ -1040,7 +1063,8 @@ function renderState() {
 // ---------- 단축키 ----------
 document.addEventListener("keydown", (e) => {
   const tg = e.target;
-  if (tg.matches && tg.matches("input[type=text], input:not([type]), textarea, select")) return;
+  if (document.querySelector("dialog[open]")) return; // 문서 미리 보기 중에는 편집 단축키를 막는다
+  if (tg.matches && tg.matches("input[type=text], input[type=number], input:not([type]), textarea, select")) return;
   const k = e.key, mod = e.ctrlKey || e.metaKey;
   if (app.rec.active) {
     // 녹음 중에는 멈추는 키만
@@ -1068,17 +1092,18 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- 새 프로젝트 ----------
 $("#btn-new").addEventListener("click", async () => {
-  if (!confirm("지금 프로젝트와 불러온 음원을 이 기기에서 모두 지우고 새로 시작할까요?\n(내보낸 파일은 그대로 남습니다)")) return;
+  if (!confirm("지금 프로젝트와 불러온 음원, 제작 기록을 이 기기에서 모두 지우고 새로 시작할까요?\n(내보낸 파일은 그대로 남습니다)")) return;
   engine.stop(false);
   engine.seek(0);
   await store.clear().catch(() => {});
-  app.project = newProject();
+  app.project = withRecord(newProject());
   app.sources.clear();
   app.history.clear();
   app.sel = { clip: null, track: null };
   app.selMarker = null; app.loop = null; app.armTrack = null;
   engine.grid = app.project.grid;
   syncExportName();
+  recordPanel.load();
   afterChange(false);
   tl.fit();
   setBadge("이 기기에 자동 저장");
@@ -1092,14 +1117,15 @@ async function boot() {
   if (saved && saved.length) {
     for (let i = 0; i < saved.length; i++) {
       setBusy(`저장된 작업 불러오는 중… ${saved[i].name}`, i / saved.length);
-      try { await decodeSource(saved[i].id, saved[i].name, saved[i].blob); } catch (e) { /* 손상된 음원은 건너뜀 */ }
+      try { await decodeSource(saved[i].id, saved[i].name, saved[i].blob, saved[i].rec); } catch (e) { /* 손상된 음원은 건너뜀 */ }
     }
     setBusy(null);
   }
   if (json) {
-    try { restore(json); } catch (e) { /* 손상된 프로젝트 */ }
+    try { restore(json); app.project.record = upgradeRecord(JSON.parse(json).record); } catch (e) { /* 손상된 프로젝트 */ }
   }
   syncExportName();
+  recordPanel.load();
   renderHeads(); renderSources(); renderInspector(); renderMarkers(); renderGrid(); renderRecPanel(); renderState();
   tl.fit();
   if (json) setBadge("저장된 작업을 불러왔습니다", "ok");
@@ -1140,5 +1166,5 @@ async function importFromScan() {
 
 // 디버그·자동 시험용 (localhost에서만)
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-  window.__daw = { app, tl, engine, recorder, settings, importBlobs, splitAtPlayhead, undo, redo, dbToGain, edit, addMarker, startRecording, stopRecording, importFiles };
+  window.__daw = { app, tl, engine, recorder, settings, importBlobs, splitAtPlayhead, undo, redo, dbToGain, edit, addMarker, startRecording, stopRecording, importFiles, recordPanel };
 }
