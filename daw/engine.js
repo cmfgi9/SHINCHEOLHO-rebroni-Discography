@@ -7,6 +7,9 @@ export const gainToDb = (g) => (g <= 0 ? -Infinity : 20 * Math.log10(g));
 
 // 트랙이 실제로 들리는지 (뮤트·솔로 반영)
 export function audible(track, tracks) {
+  // 비교용 트랙(완성곡)은 솔로일 때만, 그때는 그 트랙만 들린다 — 스템과 겹쳐 두 번 울리지 않게
+  if (tracks.some((t) => t.ref && t.solo)) return !!track.ref && track.solo;
+  if (track.ref) return false;
   const anySolo = tracks.some((t) => t.solo);
   return !track.mute && (!anySolo || track.solo);
 }
@@ -82,7 +85,7 @@ export function buildGraph(ctx, dest, project, sources, from, when) {
     tg.gain.value = on ? dbToGain(t.vol) : 0;
     const pn = ctx.createStereoPanner();
     pn.pan.value = t.pan;
-    if (duck && !t.duck) {
+    if (duck && !t.duck && !t.ref) {
       // 트랙 음량 → 덕킹 → 팬
       const dg = ctx.createGain();
       dg.gain.setValueAtTime(envAt(duck, from), when);

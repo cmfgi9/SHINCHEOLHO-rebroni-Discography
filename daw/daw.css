@@ -82,6 +82,9 @@ body.recording .tl { box-shadow: inset 0 0 0 2px rgba(255, 90, 90, .6); }
 }
 .th .ms.mute.on { background: #ff6d6d; border-color: #ff6d6d; color: #000; }
 .th .ms.solo.on { background: #ffcf6d; border-color: #ffcf6d; color: #000; }
+/* 비교용 트랙(완성곡): 뮤트·녹음·덕킹·출처 대신 [비교 듣기]와 [보통 트랙으로] */
+.th .unref, .th.ref .mute, .th.ref .arm, .th.ref .duck, .th.ref .origin { display: none; }
+.th.ref .solo, .th.ref .unref { display: inline-block; width: auto; padding: 0 8px; white-space: nowrap; }
 .th .ms.arm { color: #ff5a5a; }
 .th .ms.arm.on { background: #ff5a5a; border-color: #ff5a5a; color: #000; }
 .th .ms.duck.on { background: var(--accent); border-color: var(--accent); color: #000; }
@@ -208,7 +211,7 @@ body.recording .tl { box-shadow: inset 0 0 0 2px rgba(255, 90, 90, .6); }
   .th { padding: 6px 6px 5px 8px; }
   .th .name { padding: 1px 4px; font-size: 12px; }
   .th .ms { width: 22px; }
-  .th .origin { display: none; } /* 출처는 PC에서 */
+  .th .origin, .th.ref .unref { display: none; } /* 출처·보통 트랙으로 바꾸기는 PC에서 */
   .th .knob:last-child { display: none; } /* 팬은 PC에서 */
   .tl-bottom .tl-corner { font-size: 0; }
   .toolbar .group.right { margin-left: 0; }

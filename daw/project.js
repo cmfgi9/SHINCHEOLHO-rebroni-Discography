@@ -4,7 +4,8 @@
 //   grid   = { bpm, sig(한 마디 박 수), offset(1마디 1박이 시작하는 초), show(격자·마디 자석 켜기) }
 //   marker = { id, t(초), name }  — 구간 = 이 표시부터 다음 표시(없으면 끝)까지
 //   duck   = { db(낮출 양, 음수), attack, release(초) }
-// track   = { id, name, color, vol(dB), pan(-1..1), mute, solo, origin, duck, clips: [clip] }
+// track   = { id, name, color, vol(dB), pan(-1..1), mute, solo, origin, duck, ref, clips: [clip] }
+//   ref    = true면 비교용(스템과 함께 넣은 완성곡) — 솔로일 때만 들리고 내보내기에는 들어가지 않는다
 //   origin = "ai"(AI 생성) | "edit"(AI + 내 편집) | "human"(내 녹음·연주)  ← 제작 기록의 기여 구분
 //   duck   = true면 이 트랙의 클립이 나오는 동안 다른 트랙을 duck.db만큼 낮춘다(내레이션용)
 // clip    = { id, src, name, start(타임라인 초), offset(원본 안 시작 초), dur(초), gain(dB), fadeIn, fadeOut, mute }
@@ -35,6 +36,7 @@ export function upgrade(p) {
   for (const t of p.tracks) {
     if (!t.origin) t.origin = "ai";
     t.duck = !!t.duck;
+    t.ref = !!t.ref;
     for (const c of t.clips) c.mute = !!c.mute;
   }
   return p;
@@ -42,7 +44,7 @@ export function upgrade(p) {
 
 export function newTrack(project, name, origin = "ai") {
   const color = origin === "human" ? HUMAN_COLOR : COLORS[project.tracks.length % COLORS.length];
-  return { id: uid("t"), name: name || `트랙 ${project.tracks.length + 1}`, color, vol: 0, pan: 0, mute: false, solo: false, origin, duck: false, clips: [] };
+  return { id: uid("t"), name: name || `트랙 ${project.tracks.length + 1}`, color, vol: 0, pan: 0, mute: false, solo: false, origin, duck: false, ref: false, clips: [] };
 }
 
 export function newClip(src, start) {

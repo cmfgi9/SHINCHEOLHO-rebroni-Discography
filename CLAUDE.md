@@ -335,7 +335,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - **비파괴 편집**: 원본 `AudioBuffer`는 그대로, 클립은 `{ start, offset, dur, gain(dB), fadeIn, fadeOut, mute }`만 바꾼다(`mute` = 쉬는 테이크).
   실시간 재생과 내보내기가 **같은 `buildGraph()`**를 쓴다 — 미리 듣기 = 결과. 페이드·클립 음량 식은 `clipEnvelope()` 하나(타임라인 파형 그림도 이 식).
 - 되돌리기는 프로젝트 JSON 스냅샷(`edit(fn)` 한 번 = 한 단계, 슬라이더·드래그는 `beginLive`/`endLive`로 한 단계). 원본 음원은 스냅샷에 넣지 않는다.
-- 프로젝트 JSON에 새 항목을 넣으면 `project.js`의 `upgrade()`에 기본값을 넣는다(저장된 예전 프로젝트 복원용) — `grid{bpm,sig,offset,show}`·`markers[]`·`duck{db,attack,release}`, 트랙 `origin`·`duck`.
+- 프로젝트 JSON에 새 항목을 넣으면 `project.js`의 `upgrade()`에 기본값을 넣는다(저장된 예전 프로젝트 복원용) — `grid{bpm,sig,offset,show}`·`markers[]`·`duck{db,attack,release}`, 트랙 `origin`·`duck`·`ref`.
 - 덕킹은 기준 트랙(`duck: true`)의 **클립 구간**으로 정한다(소리 크기 실측 아님) → 재생·내보내기가 같고 예측 가능. 뮤트·솔로가 바뀌면 재생을 다시 시작.
 - 구간 = 표시부터 다음 표시까지. `duplicateRange`/`deleteRange`는 모든 트랙의 클립을 경계에서 자르고(이은 곳은 10ms 페이드 `EDGE_FADE`) 뒤쪽 클립·표시를 민다/당긴다.
 - 메트로놈·카운트인은 `ctx.destination`으로 직접(마스터·미터·내보내기에 들어가지 않음). 0.15초 앞까지 예약하는 스케줄러(`_scheduleClicks`).
@@ -345,11 +345,13 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
   블루투스 헤드폰은 지연이 커서 녹음에 쓰지 않도록 안내(출력 지연 80ms 초과 시 경고).
 - 저장: IndexedDB `rebroni-daw`(`sources` = 원본 Blob(녹음은 24bit WAV), `meta.project` = 프로젝트 JSON) — 이 기기에만, 서버 전송 없음. 새로고침·Mastering 다녀오기 후 이어 하기.
   기기 설정(마이크 장치·지연·카운트인·메트로놈·모니터)은 localStorage `rebroni-daw-settings`.
+- **Suno 스템 묶음**: `stems.js`의 `planStems(파일 이름들)`(순수 함수)이 악기·순서·곡 제목을 읽는다. 버튼·파일 추가·끌어다 놓기가 모두 `importFiles()`를 거치고, 버튼이 아닌 길은 이름이 분명한 묶음(`sure`)일 때만 스템으로 다룬다.
+  함께 넣은 완성곡(과 악기별 스템이 있을 때의 반주)은 스템과 소리가 겹치므로 **비교용 트랙**(`ref: true`) — [비교 듣기](솔로)일 때만 그 트랙만 들리고(`audible()`), 내보내기·Mastering 넘기기에서는 `renderMix()`가 늘 뺀다.
 - 트랙 높이는 `timeline.js`의 `TRACK_H`(104)와 `daw.css`의 `.th` 높이를, 눈금자 높이는 `RULER_H`(40)와 `.ruler-wrap` 높이를 함께 맞춘다.
 - 사이트 앨범 음원 불러오기는 **관리자만**: 펼칠 때 Google 로그인 → Firestore `admins/{uid}` 확인 뒤에야 `loadAlbums()`(`../data-service.js`) → `audioUrl` fetch. 누구나 발매곡을 WAV로 저장하는 길을 막는 화면 안내이며 음원 보호 장치는 아니다(`/media/`·`/api/tracks`는 공개).
 - 그 밖의 기능(내 파일 편집·녹음)은 로그인 확인 없음(브라우저 안에서만 처리하므로). **AI 기능(Pages Functions)을 붙일 때는 서버에서 `/api/media`와 같은 방식(Firebase ID 토큰 → `admins/{uid}`)으로 관리자 확인**을 하고, 화면에도 로그인 단계를 넣는다.
 - `localhost`에서만 `window.__daw`로 자동 시험 가능. 녹음 시험은 `getUserMedia`를 `createMediaStreamDestination()`(마스터 출력)으로 바꿔 끼워 정렬(상관)을 확인한다.
-- 캐시 버스팅: `index.html`의 `daw.css?v=`·`daw.js?v=`, 모듈 import의 `engine.js?v=`·`project.js?v=`·`timeline.js?v=`·`export.js?v=`·`recorder.js?v=`
+- 캐시 버스팅: `index.html`의 `daw.css?v=`·`daw.js?v=`, 모듈 import의 `engine.js?v=`·`project.js?v=`·`timeline.js?v=`·`export.js?v=`·`recorder.js?v=`·`stems.js?v=`
   (**같은 모듈은 모든 import에서 같은 숫자** — 다르면 두 번 실행된다), `export.js`의 `mp3-worker.js?v=`, worker의 `vendor/lamejs.iife.js?v=`, `recorder.js`의 `rec-worklet.js?v=`.
 
 ## 로컬 실행
