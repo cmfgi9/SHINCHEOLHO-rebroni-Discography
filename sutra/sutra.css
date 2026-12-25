@@ -149,7 +149,8 @@ html:not(.su-js) .su-tools, html:not(.su-js) .su-dock { display: none; }
   font-size: 14px;
   cursor: pointer;
 }
-.su-tools button:hover { border-color: var(--rb-gold); }
+/* 손가락으로 누른 뒤에는 hover가 남아 켜진 것처럼 보이므로, 마우스에서만 쓴다 */
+@media (hover: hover) { .su-tools button:hover { border-color: var(--rb-gold); } }
 .su-tools button[aria-pressed="true"] { background: var(--rb-gold-soft); border-color: var(--rb-gold); color: var(--rb-text); }
 .su-tools .su-sizes { display: flex; gap: 6px; margin-left: auto; }
 .su-tools .su-sizes button { min-width: 40px; }
