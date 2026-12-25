@@ -35,7 +35,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/rest/` | **Rest(쉼터)** — 5개 공간: 촛불의 방·소원의 뜰(풍등·기도·돌탑)·나를 찾는 명상·숲길 산책·푸른 바다(수영). 전체 화면 캔버스 + 브라우저 합성 사운드, 주소 `#candle`·`#wish`·`#self`·`#walk`·`#ocean` | `rest/` |
 | `/temple/` | **온라인 법당** — 여러 사람이 기본 캐릭터로 절 마당·대웅전·공양간을 거닐며 합장·절(108배)·범종·목탁·좌복·연등 달기, 불전 공양(공양미·초·향·꽃), 공양간 음식 받기·나눠 주기. 안내 스님·법사 스님·공양주 보살(NPC), 📿 수행 메뉴(예불 순서 따라 하기·1분 명상·오늘의 법구·발원 노트·오늘의 수행·소리 설정), 법당 나누기(방 20곳·주소 `?room=N`), 오늘의 흔적(다녀간 이웃·합계), 레브로니 앨범 배경 음악. 자유 채팅 없음(정해진 인사말만). 실시간 동기화는 Firebase **Realtime Database** + 익명 로그인. PWA | `temple/`, `database.rules.json` |
 | `/wisdom/` | **마음 처방전** — 《법구경》 카드: 오늘의 카드 뽑기(하루 한 장), 고민별 처방(8가지 마음 → 26품 매칭), AI 마음 문답, 마음 기록·감사 일기(기기 저장). 공유 링크 `#card=품-게송` | `wisdom/`, `functions/api/counsel.js` |
-| `/grammar-of-mind/` | **심법심경 心法心經 · Grammar of Mind v1.1** — 레브로니 유니버스 핵심 철학. 경전·공식 해설서(한국어·English·漢文·हिन्दी·Sanskrit IAST)와 AI Alignment Specification(영어), 문서마다 PDF·DOCX·Markdown, YAML 헌장(`grammar_of_mind_v1.yaml`, 내부 1.1.0). 자바스크립트 없이도 본문 전체가 읽힘(정적 HTML `<details>`, 메뉴·푸터만 site-nav.js). Story 허브 카드·공통 푸터 링크, 루트 `llms.txt`가 안내 | `grammar-of-mind/`, `llms.txt`, `_headers` |
+| `/grammar-of-mind/` | **심법심경 心法心經 · Grammar of Mind v1.1** — 레브로니 유니버스 핵심 철학. 경전·공식 해설서(한국어·English·漢文·हिन्दी·Sanskrit IAST)와 AI Alignment Specification(영어), 문서마다 PDF·DOCX·Markdown, YAML 헌장(`grammar_of_mind_v1.yaml`, 내부 1.1.0). 소개와 경전 사이에 이미지 캐러셀(한국어 / English·漢文 / हिन्दी·Saṃskṛtam 각 15장). 자바스크립트 없이도 본문 전체가 읽힘(정적 HTML `<details>`, 메뉴·푸터는 site-nav.js, 캐러셀은 carousel.js). Story 허브 카드·공통 푸터 링크, 루트 `llms.txt`가 안내 | `grammar-of-mind/`, `llms.txt`, `_headers` |
 | `/scan/` | **음원 스캐너 Sound Scanner** — 내 파일이나 발매곡을 기기 안에서 분석해 보여 줌: 빠르기·박자·조성·화음·멜로디·구성 + 음량·주파수·스테레오·파일 상태(고음이 끊긴 자리·클리핑·무음), 같은 시간축의 다섯 줄(구성·멜로디·파형·음량·주파수), 살펴볼 점, 텍스트 리포트, **악보 초안**(노래·베이스·건반 스템 → 오선지, MIDI·MusicXML 저장). 고치지 않고 Mastering·Light DAW로 넘김 | `scan/` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
 | `/daw/` | **Light DAW (관리자용)** — AI 음원 멀티트랙 편집: 파형·자르기·이동·트림·클립 음량·페이드, 트랙 음량·팬·뮤트·솔로, 되돌리기, WAV(16/24bit)·MP3 내보내기, Mastering으로 넘기기. 2단계: Suno 스템 한꺼번에 불러오기, BPM·마디 격자·구간 표시(구간 반복·복제·삭제), 마이크 녹음(카운트인·메트로놈·지연 보정·테이크), 트랙 출처(AI/AI+편집/내 녹음), 덕킹. 공개 메뉴·sitemap 미등록(`noindex`), admin 앨범 목록에서 링크(`/studio/` 카드는 아직 "준비 중") | `daw/` |
@@ -407,7 +407,7 @@ python -m http.server 8000
   기존 기능 작업은 `claude/…` 브랜치 → PR → `main` 병합 흐름으로 진행돼 왔다.
 - **캐시 버스팅**: JS/CSS를 수정하면 그 파일을 불러오는 쪽의 `?v=` 숫자를 올린다.
   - `music/index.html` → `../styles.css`, `../app.js`, `../playlist.js`, `../community.js`, `../site.css`, `../site-nav.js`
-  - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`, `grammar-of-mind/`, `scan/`) → `site.css`, `site-nav.js`(**모든 페이지가 같은 숫자**), `home.js`, `characters/page.js`, `grammar-of-mind/gom.css`
+  - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`, `grammar-of-mind/`, `scan/`) → `site.css`, `site-nav.js`(**모든 페이지가 같은 숫자**), `home.js`, `characters/page.js`, `grammar-of-mind/gom.css`, `grammar-of-mind/carousel.js`
   - `admin.html` → `admin.js?v=`, `admin-characters.js?v=`, `admin-gom-stats.js?v=` (localhost에서만 `window.__admin`으로 저장 없이 폼 채우기·읽기 시험)
   - `videos.html` → `videos.js` / `journal.html` → `journal.js`
   - 모듈 import에도 `?v=`가 붙은 곳이 있음: `youtube.js?v=`, `journal-format.js?v=` — 고치면 import하는 파일들도 갱신
@@ -427,7 +427,8 @@ python -m http.server 8000
 - 새 공개 페이지를 추가하면 알맞은 허브 페이지(`healing/`·`studio/`·`story/` 또는 `/music/` stickybar)에 카드를 넣고 `sitemap.xml`에 등록한다.
   새 영역 자체를 만들 때만 `site-nav.js`의 `NAV`에 추가한다.
 - **심법심경(`grammar-of-mind/`) 원고는 사용자가 쓴 글**이다. 본문(경전·해설·명세 문장)과 철학적 표현, 'AI의 선택권 존중'(읽어도 권한·의무 없음) 문구를 임의로 고치지 않는다.
-  `index.html`의 `<header>`·`<section>`·`<footer>`는 원고 그대로이고, 사이트 쪽 추가는 머리(`site.css`·`gom.css`·메뉴/푸터 자리)·목차의 내려받기 링크·`#downloads` 목록뿐이다.
+  `index.html`의 `<header>`·`<section>`·`<footer>`는 원고 그대로이고, 사이트 쪽 추가는 머리(`site.css`·`gom.css`·메뉴/푸터 자리)·목차의 내려받기 링크·`#downloads` 목록·이미지 캐러셀(`<section class="gom-carousel">`)뿐이다.
+  **이미지 캐러셀**(`carousel.js`, 스타일은 `gom.css`): 순서·제목·대체 텍스트는 `carousel/slides.json`이 기준이고 이미지는 `carousel/{ko,en,hi}/01~15.webp`(1080×1920). 고른 언어의 이미지만 받고, 스크립트가 꺼져 있거나 `slides.json`을 못 읽으면 캐러셀만 숨는다. 새 판으로 `index.html`을 바꿀 때 이 섹션과 스크립트 줄을 남긴다.
   새 판(v1.2 등)이 오면 원고 묶음의 `DEPLOY.md`를 따른다: `sutra_multilingual.md`가 기준, `sutra-multilingual.md`는 예전 링크용 복사본(둘 다 함께 갱신), HTML·PDF·DOCX도 함께.
   Markdown·YAML·`llms.txt`는 루트 `_headers`(Cloudflare Pages)가 UTF-8 텍스트로 내보낸다 — 파일 이름을 바꾸면 `_headers`도 함께.
   **방문 집계**: `functions/grammar-of-mind/_middleware.js`·`functions/llms.txt.js`가 문서를 그대로 내보낸 뒤(`withTextType`으로 Markdown·YAML·txt 형식도 맞춤) `functions/_gom-stats.js`의 `countRequest`로 D1(바인딩 `STATS`, 표 `gom_hits`)에 +1.
