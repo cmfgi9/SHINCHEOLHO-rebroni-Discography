@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="../../visualizer/fonts/fonts.css">
   <link rel="stylesheet" href="../../site.css?v=2">
-  <link rel="stylesheet" href="../../sutra/sutra.css?v=3">
+  <link rel="stylesheet" href="../../sutra/sutra.css?v=4">
   <meta property="og:title" content="법구경 法句經 차례 · 경전 서재 | Rebroni Music">
   <meta property="og:description" content="법구경 스물여섯 품 423편을 한문 원문과 독음, 새로 풀어 쓴 우리말로 읽습니다. The Dhammapada in 26 chapters.">
   <meta property="og:image" content="https://music.rebroni.com/characters/gaia.jpg">
@@ -34,6 +34,19 @@
       <p class="su-lead">스물여섯 품, 423편의 짧은 노래입니다. 차례대로 읽어도 좋고, 마음 가는 품부터 펼쳐도 좋습니다.
         <span class="rb-en" lang="en">Dhammapada — 423 verses in 26 chapters.</span></p>
     </header>
+
+    <div class="su-resume" id="su-resume" hidden>
+      <a href="#"><span>읽던 곳에서 이어 읽기 <span lang="en">Continue</span></span><b class="su-serif"></b></a>
+      <button type="button" aria-label="읽던 곳 지우기 (Forget)">지우기</button>
+    </div>
+
+    <form class="su-search" id="su-search" role="search">
+      <label for="su-q">경전에서 찾기 <span lang="en">Search the sutras</span></label>
+      <input type="search" id="su-q" maxlength="40" autocomplete="off" placeholder="낱말, 독음, 한자, 게송 번호">
+      <p class="su-search-state" role="status"></p>
+      <ol class="su-hits"></ol>
+      <button type="button" class="rb-btn su-more" hidden>더 보기</button>
+    </form>
 
     <ol class="su-toc">
       <li><a href="1/"><span class="su-toc-no">1</span> <span class="su-toc-name"><b class="su-serif">쌍요품</b> <span class="su-han" lang="ko-Hani">雙要品</span></span> <span class="su-toc-sub">짝을 이룬 말씀</span> <span class="su-toc-range">1–20</span></a></li>
@@ -67,6 +80,8 @@
 
   <div id="rb-footer"></div>
   <script type="module" src="../../site-nav.js?v=3"></script>
+  <script type="module" src="../progress.js?v=1"></script>
+  <script type="module" src="../search.js?v=1"></script>
 </body>
 
 </html>
