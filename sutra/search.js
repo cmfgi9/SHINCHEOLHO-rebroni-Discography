@@ -1,6 +1,6 @@
 // 경전 본문 검색 — 반야심경·법구경·선가귀감을 우리말·독음·한자·번호·품과 대목 이름으로 찾는다.
 // 목록(search.json)은 검색칸을 처음 쓸 때 한 번 받고, 찾는 일은 모두 기기 안에서 한다(검색어를 보내지 않음).
-const DATA = new URL("search.json?v=3", import.meta.url);
+const DATA = new URL("search.json?v=4", import.meta.url);
 const PAGE = 20;
 
 // 같은 글자의 다른 모양을 하나로 (앞 글자 → 뒤 글자)
