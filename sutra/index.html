@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css">
   <link rel="stylesheet" href="../site.css?v=2">
-  <link rel="stylesheet" href="../sutra/sutra.css?v=3">
+  <link rel="stylesheet" href="../sutra/sutra.css?v=4">
   <meta property="og:title" content="경전 서재 · Sutra Library | Rebroni Music">
   <meta property="og:description" content="반야심경·법구경·선가귀감을 한문 원문과 새로 풀어 쓴 우리말로 천천히 읽는 곳. A quiet library of Buddhist scriptures.">
   <meta property="og:image" content="https://music.rebroni.com/characters/gaia.jpg">
@@ -33,6 +33,21 @@
           <span class="rb-en" lang="en">Sutra Library — Buddhist scriptures to read slowly, from beginning to end.</span></p>
       </div>
     </section>
+
+    <div class="rb-wrap su-find">
+      <div class="su-resume" id="su-resume" hidden>
+        <a href="#"><span>읽던 곳에서 이어 읽기 <span lang="en">Continue</span></span><b class="su-serif"></b></a>
+        <button type="button" aria-label="읽던 곳 지우기 (Forget)">지우기</button>
+      </div>
+
+      <form class="su-search" id="su-search" role="search">
+        <label for="su-q">경전에서 찾기 <span lang="en">Search the sutras</span></label>
+        <input type="search" id="su-q" maxlength="40" autocomplete="off" placeholder="낱말, 독음, 한자, 게송 번호">
+        <p class="su-search-state" role="status"></p>
+        <ol class="su-hits"></ol>
+        <button type="button" class="rb-btn su-more" hidden>더 보기</button>
+      </form>
+    </div>
 
     <div class="rb-wrap">
       <ul class="su-shelf">
@@ -97,6 +112,8 @@
   <div id="rb-footer"></div>
   <script type="module" src="../site-nav.js?v=3"></script>
   <script type="module" src="home.js?v=1"></script>
+  <script type="module" src="progress.js?v=1"></script>
+  <script type="module" src="search.js?v=1"></script>
 </body>
 
 </html>
