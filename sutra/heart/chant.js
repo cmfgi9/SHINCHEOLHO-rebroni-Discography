@@ -1,5 +1,5 @@
 // 반야심경 독송 — 한 글자에 목탁 한 번, 글자를 따라 표시한다. 소리는 브라우저에서 합성(파일·전송 없음).
-import { settings, save, apply } from "../reader.js?v=1";
+import { settings, save, apply } from "../reader.js?v=2";
 
 const REPEAT_LAST = 3;      // 마지막 진언은 세 번
 const AHEAD = 1.6;          // 소리를 미리 예약하는 시간(초)

@@ -1,7 +1,7 @@
 // 마음 처방전 (Wisdom Cards) — 오늘의 카드 · 고민별 처방 · AI 마음 문답 · 마음 기록
 // 소리는 Meditate의 합성 엔진(싱잉볼·틴샤·목탁)을 재사용한다 — 파일·외부 요청 없음.
 import { Engine } from "../meditate/audio-engine.js?v=3";
-import { CHAPTERS, CARDS, CARD_BY_ID, CHAPTER_BY_NO, MOODS, MOOD_CHAPTERS, TOTAL_VERSES } from "./verses.js?v=1";
+import { CHAPTERS, CARDS, CARD_BY_ID, CHAPTER_BY_NO, MOODS, MOOD_CHAPTERS, TOTAL_VERSES } from "./verses.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const MOOD_BY_ID = new Map(MOODS.map((m) => [m.id, m]));
