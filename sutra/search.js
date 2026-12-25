@@ -1,11 +1,11 @@
-// 경전 본문 검색 — 반야심경·법구경을 우리말·독음·한자·게송 번호·품 이름으로 찾는다.
+// 경전 본문 검색 — 반야심경·법구경·선가귀감을 우리말·독음·한자·번호·품과 대목 이름으로 찾는다.
 // 목록(search.json)은 검색칸을 처음 쓸 때 한 번 받고, 찾는 일은 모두 기기 안에서 한다(검색어를 보내지 않음).
-const DATA = new URL("search.json?v=1", import.meta.url);
+const DATA = new URL("search.json?v=2", import.meta.url);
 const PAGE = 20;
 
 // 같은 글자의 다른 모양을 하나로 (앞 글자 → 뒤 글자)
-const FROM = [..."衆爲卽眞僞飮毀淸敎强愼絶甁靑徧亂産旣値幷緖說顔屛净无楽乐"];
-const TO = [..."眾為即真偽飲毁清教強慎絕瓶青遍乱產既值并緒説顏屏淨無樂樂"];
+const FROM = [..."衆爲卽眞僞飮毀淸敎强愼絶甁靑徧亂産旣値幷緖說顔屛净无楽乐叅絃栢猫雞麁礙箇迹"];
+const TO = [..."眾為即真偽飲毁清教強慎絕瓶青遍乱產既值并緒説顏屏淨無樂樂參弦柏貓鷄粗碍個跡"];
 const VAR = new Map(FROM.map((c, i) => [c, TO[i]]));
 const one = c => { const n = c.normalize("NFKC").toLowerCase(); return VAR.get(n) || n; };
 const norm = s => [...s.normalize("NFC")].map(one).join("");
@@ -20,9 +20,11 @@ let data = null, loading = null, hits = [], terms = [], shown = 0, timer = 0;
 
 function load() {
   loading ||= fetch(DATA).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    const chapter = book => ([no, name, han, sub, first, last]) => ({ book, no, name, han, sub, first, last, key: norm(`${name} ${han} ${sub}`) });
+    const verse = book => ([no, id, han, um, ko]) => ({ book: no ? book : "heart", no, id, v: Number(id.slice(1)), han, um, ko, nHan: norm(han), nUm: um, nKo: norm(ko) });
     data = {
-      chapters: d.chapters.map(([no, name, han, sub, first, last]) => ({ no, name, han, sub, first, last, key: norm(`${name} ${han} ${sub}`) })),
-      verses: d.verses.map(([no, v, han, um, ko]) => ({ no, v, han, um, ko, nHan: norm(han), nUm: um, nKo: norm(ko) })),
+      chapters: [...d.chapters.map(chapter("dhammapada")), ...d.days.map(chapter("seonga"))],
+      verses: [...d.verses.map(verse("dhammapada")), ...d.passages.map(verse("seonga"))],
     };
   }).catch(e => { loading = null; throw e; });
   return loading;
@@ -42,10 +44,10 @@ function find(q) {
   const num = q.match(/^(\d{1,3})\s*번?$/);
   if (num) {
     const n = Number(num[1]);
-    return data.verses.filter(x => x.no && x.v === n);
+    return data.verses.filter(x => x.no && x.id === `v${n}`);
   }
   const chap = q.match(/^(\d{1,2})\s*품$/);
-  if (chap) return data.chapters.filter(c => c.no === Number(chap[1]));
+  if (chap) return data.chapters.filter(c => c.book === "dhammapada" && c.no === Number(chap[1]));
   return [
     ...data.chapters.filter(c => terms.every(t => t.length > 1 && c.key.includes(t))),
     ...data.verses.filter(x => terms.every(t => has(x, t))),
@@ -85,19 +87,25 @@ function add(parent, tag, cls, text, joined) {
   parent.append(el);
 }
 
+// 어느 경전의 어디인지
+function place(x) {
+  if (x.book === "heart") return `반야심경 ${x.v ? `${x.v}번째 구절` : "제목"}`;
+  const range = x.first === x.last ? x.first : `${x.first}–${x.last}`;
+  if (x.name) return x.book === "seonga" ? `선가귀감 · ${range}번 단락` : `법구경 · ${range}번`;
+  const { name } = data.chapters.find(c => c.book === x.book && c.no === x.no);
+  return x.book === "seonga" ? `선가귀감 ${x.no}. ${name} · ${x.v}번 단락${x.id[0] === "g" ? "의 노래" : ""}` : `법구경 ${x.no}. ${name} ${x.v}번`;
+}
+
 function item(x) {
   const li = document.createElement("li"), a = document.createElement("a"), where = document.createElement("span");
   where.className = "su-hit-where";
   a.append(where);
+  where.textContent = place(x);
+  a.href = new URL(`${x.book}/${x.no ? `${x.no}/` : ""}${x.name ? "" : `#${x.id}`}`, import.meta.url).href;
   if (x.name) {
-    where.textContent = `법구경 · ${x.first}–${x.last}번`;
-    a.href = new URL(`dhammapada/${x.no}/`, import.meta.url).href;
     add(a, "b", "su-serif", `${x.no}. ${x.name}`, false);
     add(a, "span", "su-ko", x.sub, false);
   } else {
-    const c = data.chapters[x.no - 1];
-    where.textContent = x.no ? `법구경 ${x.no}. ${c.name} ${x.v}번` : `반야심경 ${x.v ? `${x.v}번째 구절` : "제목"}`;
-    a.href = new URL(`${x.no ? `dhammapada/${x.no}` : "heart"}/#v${x.v}`, import.meta.url).href;
     add(a, "span", "su-han", x.han, true);
     add(a, "span", "su-um", x.um, true);
     add(a, "span", "su-ko", x.ko, false);
@@ -129,7 +137,7 @@ async function run() {
   shown = 0;
   list.replaceChildren();
   next();
-  state.textContent = hits.length ? `${hits.length}곳을 찾았습니다.` : "찾은 곳이 없습니다. 다른 낱말이나 게송 번호로 찾아보세요.";
+  state.textContent = hits.length ? `${hits.length}곳을 찾았습니다.` : "찾은 곳이 없습니다. 다른 낱말이나 번호로 찾아보세요.";
 }
 
 input.addEventListener("focus", () => { load().catch(() => { /* 찾을 때 다시 받는다 */ }); }, { once: true });
