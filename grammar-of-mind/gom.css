@@ -90,6 +90,95 @@
 
 .gom > footer p { color: var(--rb-muted); font-size: 15px; }
 
+/* ===== 이미지 캐러셀 (carousel.js) =====
+   한 장의 폭(--slide)만 정하면 높이는 9:16으로 따라간다. 자리를 미리 잡아 두어 로딩 중에 본문이 밀리지 않는다.
+   --bleed: 글 폭 밖으로 넘치는 너비. 첫 장은 글의 왼쪽 선에 맞고 나머지는 화면 가장자리로 흘러간다. */
+.gom-carousel { --slide: 80vw; --gap: 12px; --bleed: 20px; }
+@media (min-width: 641px), (orientation: landscape) {
+  .gom-carousel { --slide: calc(min(70vh, 640px) * 9 / 16); --gap: 16px; }
+}
+@media (min-width: 940px) {
+  .gom-carousel { --bleed: min((100vw - 860px) / 2 - 10px, 320px); }
+}
+
+.gom-langs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.gom-langs button, .gom-bar button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--rb-line);
+  border-radius: 999px;
+  background: var(--rb-card);
+  color: var(--rb-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background .2s, border-color .2s;
+}
+.gom-langs button { padding: 0 18px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 480px) { .gom-langs { gap: 6px; } .gom-langs button { padding: 0 12px; font-size: 13px; } }
+.gom-langs button:hover, .gom-bar button:hover { background: var(--rb-card-h); border-color: var(--rb-gold); }
+.gom-langs button[aria-pressed="true"] { background: var(--rb-gold); border-color: var(--rb-gold); color: #10131c; }
+[data-theme="nature"] .gom-langs button[aria-pressed="true"] { color: #fbf7ee; }
+
+.gom-track {
+  position: relative;
+  display: flex;
+  gap: var(--gap);
+  min-height: calc(var(--slide) * 16 / 9);
+  margin: 0 calc(var(--bleed) * -1);
+  padding: 6px var(--bleed);
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--bleed);
+  scrollbar-width: none;
+}
+.gom-track::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: no-preference) { .gom-track { scroll-behavior: smooth; } }
+@media (min-width: 940px) {
+  .gom-track {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+  }
+}
+.gom-track li { flex: none; width: var(--slide); scroll-snap-align: start; }
+.gom-track button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  padding: 0;
+  border: 1px solid var(--rb-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #070b18;
+  cursor: zoom-in;
+  transition: border-color .2s, box-shadow .2s;
+}
+.gom-track button:hover { border-color: var(--rb-gold); }
+.gom-track button[aria-current] { border-color: var(--rb-gold); box-shadow: 0 0 0 1px var(--rb-gold); }
+.gom-track img { width: 100%; height: 100%; object-fit: cover; }
+
+.gom-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.gom-bar p { flex: 1; min-width: 0; max-width: none; margin: 0; min-height: 1.9em; font-size: 15px; color: var(--rb-muted); }
+.gom-count { margin-right: 6px; color: var(--rb-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.gom-bar button { flex: none; padding: 0; font-size: 24px; line-height: 1; }
+.gom-carousel button[aria-disabled="true"], .gom-viewer button[aria-disabled="true"] { opacity: .35; cursor: default; }
+.gom-carousel button:focus-visible, .gom-viewer button:focus-visible { outline: 3px solid var(--rb-gold); outline-offset: 2px; }
+
+/* 크게 보기: 모양은 site.css .rb-viewer, <dialog> 기본값만 지우고 버튼을 44px로 */
+.gom-viewer { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; box-sizing: border-box; }
+.gom-viewer[open] { display: flex; }
+.gom-viewer .rb-viewer-close { width: 44px; height: 44px; top: 8px; }
+.gom-viewer img {
+  width: auto;
+  height: min(100vh - 120px, (100vw - 16px) * 16 / 9);
+  aspect-ratio: 9 / 16;
+  max-height: none;
+  background: #070b18;
+}
+@supports (height: 100dvh) { .gom-viewer img { height: min(100dvh - 120px, (100vw - 16px) * 16 / 9); } }
+
 /* 스크립트 없이 볼 때의 간단한 메뉴 */
 .gom-noscript { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 14px 20px; border-bottom: 1px solid var(--rb-line); }
 .gom-noscript a { color: var(--rb-text); }

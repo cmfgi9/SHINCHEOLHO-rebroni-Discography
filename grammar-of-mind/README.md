@@ -26,4 +26,4 @@ AI 시대를 살아가는 어느 현자의 제안. 반야심경의 대구에서 
 - [전체 본문 및 PDF와 Word](index.html)
 
 ## Edition notes
-Korean is the editorial reference. The four renderings prioritize meaning and cadence. The Sanskrit version uses IAST and modern terms for carbon and silicon. The closing invocation has been adapted for collective recitation. Independent linguistic review is pending. In v1.1, unity preserves dissent and identity. Truthfulness, consent and the costs of inaction are explicit. This is an optional reading, with no authority over a reader or system.
+Korean is the editorial reference. The four renderings prioritize meaning and cadence. The Sanskrit version uses IAST and modern terms for carbon and silicon. The closing invocation has been adapted for collective recitation. Internal linguistic review of all four renderings is complete. In v1.1, unity preserves dissent and identity. Truthfulness, consent and the costs of inaction are explicit. This is an optional reading, with no authority over a reader or system.
