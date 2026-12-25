@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="../visualizer/fonts/fonts.css">
   <link rel="stylesheet" href="../site.css?v=2">
-  <link rel="stylesheet" href="../sutra/sutra.css?v=4">
+  <link rel="stylesheet" href="../sutra/sutra.css?v=5">
   <meta property="og:title" content="경전 서재 · Sutra Library | Rebroni Music">
   <meta property="og:description" content="반야심경·법구경·선가귀감을 한문 원문과 새로 풀어 쓴 우리말로 천천히 읽는 곳. A quiet library of Buddhist scriptures.">
   <meta property="og:image" content="https://music.rebroni.com/characters/gaia.jpg">
@@ -35,14 +35,18 @@
     </section>
 
     <div class="rb-wrap su-find">
-      <div class="su-resume" id="su-resume" hidden>
+      <div class="su-resume" data-book="dhammapada" hidden>
+        <a href="#"><span>읽던 곳에서 이어 읽기 <span lang="en">Continue</span></span><b class="su-serif"></b></a>
+        <button type="button" aria-label="읽던 곳 지우기 (Forget)">지우기</button>
+      </div>
+      <div class="su-resume" data-book="seonga" hidden>
         <a href="#"><span>읽던 곳에서 이어 읽기 <span lang="en">Continue</span></span><b class="su-serif"></b></a>
         <button type="button" aria-label="읽던 곳 지우기 (Forget)">지우기</button>
       </div>
 
       <form class="su-search" id="su-search" role="search">
         <label for="su-q">경전에서 찾기 <span lang="en">Search the sutras</span></label>
-        <input type="search" id="su-q" maxlength="40" autocomplete="off" placeholder="낱말, 독음, 한자, 게송 번호">
+        <input type="search" id="su-q" maxlength="40" autocomplete="off" placeholder="낱말, 독음, 한자, 번호">
         <p class="su-search-state" role="status"></p>
         <ol class="su-hits"></ol>
         <button type="button" class="rb-btn su-more" hidden>더 보기</button>
@@ -71,13 +75,15 @@
             </div>
           </a>
         </li>
-        <li class="su-item is-soon">
-          <span class="su-book is-seonga" aria-hidden="true"><span class="su-book-slip" lang="ko-Hani">禪家龜鑑</span><span class="su-book-stitch"><i></i><i></i><i></i><i></i><i></i></span></span>
-          <div>
-            <h2 class="rb-serif">선가귀감 <small lang="en">Mirror of Seon</small></h2>
-            <p>서산대사 휴정이 가려 뽑은 선 수행의 거울. 하루에 한 토막씩 읽습니다.</p>
-            <span class="su-go">준비하고 있어요</span>
-          </div>
+        <li class="su-item">
+          <a href="seonga/">
+            <span class="su-book is-seonga" aria-hidden="true"><span class="su-book-slip" lang="ko-Hani">禪家龜鑑</span><span class="su-book-stitch"><i></i><i></i><i></i><i></i><i></i></span></span>
+            <div>
+              <h2 class="rb-serif">선가귀감 <small lang="en">Mirror of Seon</small></h2>
+              <p>서산대사 휴정이 가려 뽑은 선 수행의 거울. 하루에 한 대목씩 읽습니다. 지금은 서른 대목 가운데 8번째까지 읽을 수 있고, 차례로 채워 갑니다.</p>
+              <span class="su-go">펼쳐 읽기 →</span>
+            </div>
+          </a>
         </li>
       </ul>
     </div>
@@ -112,8 +118,8 @@
   <div id="rb-footer"></div>
   <script type="module" src="../site-nav.js?v=3"></script>
   <script type="module" src="home.js?v=1"></script>
-  <script type="module" src="progress.js?v=1"></script>
-  <script type="module" src="search.js?v=1"></script>
+  <script type="module" src="progress.js?v=2"></script>
+  <script type="module" src="search.js?v=2"></script>
 </body>
 
 </html>
