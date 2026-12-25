@@ -22,7 +22,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 |---|---|---|
 | `/` | **홈** — 대표 캐릭터 히어로(순환), 4개 영역 입구, 캐릭터 띠(→ 캐릭터 페이지), 최신 앨범, 구독 안내. 예전 주소 `/#a3`·`/#guestbook` 등은 `/music/#…`로 넘긴다(`index.html` 머리 스크립트) | `index.html`, `home.js`, `characters-data.js` |
 | `/characters/` | **캐릭터** — 목록, `?id=`별 상세(대표 이미지·소개·연결 앨범·이미지 갤러리·넘겨 보기 뷰어 ←/→/Esc·스와이프) | `characters/index.html`, `characters/page.js` |
-| `/healing/`·`/studio/`·`/story/` | **영역 허브** — Healing(Rest·Wisdom·Temple·Meditate + 엘리시아의 성간우주 명상여행 interstellar.rebroni.com), Studio(Visualizer·Lofi·Lumen Score·음원 스캐너·Mastering·Light DAW 준비 중), Story(Journal·Fan Wall·뉴스레터·심법심경). 정적 카드만 | `healing/`, `studio/`, `story/` |
+| `/healing/`·`/studio/`·`/story/` | **영역 허브** — Healing(Rest·Wisdom·Sutra·Temple·Meditate + 엘리시아의 성간우주 명상여행 interstellar.rebroni.com), Studio(Visualizer·Lofi·Lumen Score·음원 스캐너·Mastering·Light DAW 준비 중), Story(Journal·Fan Wall·뉴스레터·심법심경). 정적 카드만 | `healing/`, `studio/`, `story/` |
 | `/music/` | **Music & Archive** — 디스코그래피(앨범·트랙·가사·검색·테마), 뉴스레터 구독/해지, 방명록(Fan Wall) | `music/index.html`, `app.js`, `community.js` |
 | `/music/` 하단 플레이어 | **전체 앨범 통합 Playlist** — 곡/앨범 선택, 이름 붙여 저장, 연속재생·셔플·반복·볼륨 | `playlist.js` |
 | `/videos.html` | **Videos** — 유튜브 영상 갤러리(앨범곡/미발매곡/기타/Shorts 필터, 앨범·검색, 공유 링크 `#v=ID`, `?album=ID`) | `videos.html`, `videos.js` |
@@ -35,6 +35,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/rest/` | **Rest(쉼터)** — 5개 공간: 촛불의 방·소원의 뜰(풍등·기도·돌탑)·나를 찾는 명상·숲길 산책·푸른 바다(수영). 전체 화면 캔버스 + 브라우저 합성 사운드, 주소 `#candle`·`#wish`·`#self`·`#walk`·`#ocean` | `rest/` |
 | `/temple/` | **온라인 법당** — 여러 사람이 기본 캐릭터로 절 마당·대웅전·공양간을 거닐며 합장·절(108배)·범종·목탁·좌복·연등 달기, 불전 공양(공양미·초·향·꽃), 공양간 음식 받기·나눠 주기. 안내 스님·법사 스님·공양주 보살(NPC), 📿 수행 메뉴(예불 순서 따라 하기·1분 명상·오늘의 법구·발원 노트·오늘의 수행·소리 설정), 법당 나누기(방 20곳·주소 `?room=N`), 오늘의 흔적(다녀간 이웃·합계), 레브로니 앨범 배경 음악. 자유 채팅 없음(정해진 인사말만). 실시간 동기화는 Firebase **Realtime Database** + 익명 로그인. PWA | `temple/`, `database.rules.json` |
 | `/wisdom/` | **마음 처방전** — 《법구경》 카드: 오늘의 카드 뽑기(하루 한 장), 고민별 처방(8가지 마음 → 26품 매칭), AI 마음 문답, 마음 기록·감사 일기(기기 저장). 공유 링크 `#card=품-게송` | `wisdom/`, `functions/api/counsel.js` |
+| `/sutra/` | **경전 서재** — 불교 경전을 처음부터 끝까지 읽는 곳. 입구(책장·오늘의 한 구절)와 `/sutra/heart/` **반야심경**(한자·독음·우리말·산스크리트어 켜고 끄기, 새겨 읽기, 목탁에 맞춘 독송). 법구경(`dhammapada/`)·선가귀감(`seonga/`)은 준비 중 | `sutra/` |
 | `/grammar-of-mind/` | **심법심경 心法心經 · Grammar of Mind v1.1** — 레브로니 유니버스 핵심 철학. 경전·공식 해설서(한국어·English·漢文·हिन्दी·Sanskrit IAST)와 AI Alignment Specification(영어), 문서마다 PDF·DOCX·Markdown, YAML 헌장(`grammar_of_mind_v1.yaml`, 내부 1.1.0). 소개와 경전 사이에 이미지 캐러셀(한국어 / English·漢文 / हिन्दी·Saṃskṛtam 각 15장). 자바스크립트 없이도 본문 전체가 읽힘(정적 HTML `<details>`, 메뉴·푸터는 site-nav.js, 캐러셀은 carousel.js). Story 허브 카드·공통 푸터 링크, 루트 `llms.txt`가 안내 | `grammar-of-mind/`, `llms.txt`, `_headers` |
 | `/scan/` | **음원 스캐너 Sound Scanner** — 내 파일이나 발매곡을 기기 안에서 분석해 보여 줌: 빠르기·박자·조성·화음·멜로디·구성 + 음량·주파수·스테레오·파일 상태(고음이 끊긴 자리·클리핑·무음), 같은 시간축의 다섯 줄(구성·멜로디·파형·음량·주파수), 살펴볼 점, 텍스트 리포트, **악보 초안**(노래·베이스·건반 스템 → 오선지, MIDI·MusicXML 저장). 고치지 않고 Mastering·Light DAW로 넘김 | `scan/` |
 | `/mastering/` | **음원 Mastering** — 라우드니스(BS.1770/EBU R128)·트루피크 분석, 무드/레퍼런스 기반 자동 마스터링, A/B 비교, WAV·리포트 저장 | `mastering/` |
@@ -170,6 +171,16 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 개인정보: 문답 글은 Anthropic(미국) 국외 이전 — `privacy.html` 1·2·5항. 화면에서 전송 안내 체크(`settings.consent`) 후에만 전송.
 - 설정 localStorage `rebroni-wisdom-settings`, 오늘의 카드 `rebroni-wisdom-today`(KST 날짜), 마음 기록 `rebroni-wisdom-journal`(최대 365개).
 - 캐시 버스팅: `index.html`의 `wisdom.css?v=`·`wisdom.js?v=`, `wisdom.js` 안의 `verses.js?v=`.
+
+### 경전 서재 (`sutra/`)
+- 본문은 **정적 HTML**에 있다(스크립트가 없으면 모든 층이 다 보임). `sutra.css`(입구·읽기 화면 공용, 접두어 `su-`), `reader.js`(층 켜고 끄기·글자 크기, 경전 공용),
+  `heart/chant.js`(독송: 한 글자에 목탁 한 번, 오디오 시계로 예약하고 글자를 따라 표시, 마지막 진언 3번), `home.js`(오늘의 한 구절 — 풀이는 `heart/index.html`과 같은 글이라 함께 고친다).
+  소리는 `../meditate/audio-engine.js?v=3`의 `Engine`을 독송을 시작할 때만 불러온다.
+- **저작권**: 한문·산스크리트어 원문은 공유 저작물이지만 현대 번역문은 아니다. 우리말 풀이·새겨 읽기는 원문의 뜻을 헤아려 **직접 쓴 글**만 넣고, 번역서·PDF·웹의 번역문을 옮기지 않는다. 경전마다 화면 끝 '이 글의 바탕'에 저본을 밝힌다.
+- 구절은 `.su-ph` 안의 `.su-han`과 `.su-um` **글자 수가 같아야** 독송 표시가 맞는다. 구절 주소 `#v0`(제목)~`#v12`는 공유 링크라 번호를 바꾸지 않는다.
+- 반야심경 풀이의 色은 '모습'으로 옮기고, 마지막 진언(`#v12`)은 뜻을 풀지 않고 소리만 싣는다(사용자 결정). `.su-sound`는 독음을 껐을 때만 보인다.
+- 반야심경 산스크리트어는 호류지 사본 계열의 짧은 본. 선가귀감의 한문 원문은 동국대 불교기록문화유산 아카이브(kabc.dongguk.edu, `ABC_BJ_H0138_T_001`)에서 대조한다 — 그곳의 번역문(이상현 역)·각주는 옮기지 않는다.
+- 설정 localStorage `rebroni-sutra-settings`. 캐시 버스팅: 두 `index.html`의 `sutra.css?v=`·`reader.js?v=`·`chant.js?v=`·`home.js?v=`, `chant.js` 안의 `reader.js?v=`(HTML과 같은 숫자여야 두 번 실행되지 않는다).
 
 ### 빛의 악보 Lumen Score (`lumen/`)
 - 빌드 없는 일반 스크립트(전역 `window.MV`), 순서: `analysis.js`(FFT·멜로디·박·조성) → `form.js`(되풀이 구간·화음의 긴장, `analysis.js`가 부름) → `stems.js`(스템 듣기) → `light.js`(빛 파일 쓰고 읽기) → `palette.js`(배경 k-means 팔레트) → `lyrics.js`(LRC·자동 정렬) → `cosmos.js`(소수 우주) → `ring.js`(나이테) → `nebula.js`(빛의 성운·손짓) → `fluid.js`(빛의 유체, WebGL2) → `terrain.js`(소리 지형, WebGL2) → `score.js`(악보) → `motion.js`(움직임) → `motif.js`(돌아오는 빛) → `director.js`(연출가: 자동 배정·구간 편집) → `director-panel.js`(연출가 편집판) → `band.js`(악기마다 제 빛) → `render.js`(`MV.Visualizer`, Canvas 2D) → `songs.js`(발매곡 고르기 창) → `app.js`(플레이어·HUD·가사 창·녹화).
@@ -407,7 +418,7 @@ python -m http.server 8000
   기존 기능 작업은 `claude/…` 브랜치 → PR → `main` 병합 흐름으로 진행돼 왔다.
 - **캐시 버스팅**: JS/CSS를 수정하면 그 파일을 불러오는 쪽의 `?v=` 숫자를 올린다.
   - `music/index.html` → `../styles.css`, `../app.js`, `../playlist.js`, `../community.js`, `../site.css`, `../site-nav.js`
-  - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`, `grammar-of-mind/`, `scan/`) → `site.css`, `site-nav.js`(**모든 페이지가 같은 숫자**), `home.js`, `characters/page.js`, `grammar-of-mind/gom.css`, `grammar-of-mind/carousel.js`
+  - 홈·허브(`index.html`, `healing/`, `studio/`, `story/`, `characters/`, `grammar-of-mind/`, `scan/`, `sutra/`) → `site.css`, `site-nav.js`(**모든 페이지가 같은 숫자**), `home.js`, `characters/page.js`, `grammar-of-mind/gom.css`, `grammar-of-mind/carousel.js`
   - `admin.html` → `admin.js?v=`, `admin-characters.js?v=`, `admin-gom-stats.js?v=` (localhost에서만 `window.__admin`으로 저장 없이 폼 채우기·읽기 시험)
   - `videos.html` → `videos.js` / `journal.html` → `journal.js`
   - 모듈 import에도 `?v=`가 붙은 곳이 있음: `youtube.js?v=`, `journal-format.js?v=` — 고치면 import하는 파일들도 갱신
