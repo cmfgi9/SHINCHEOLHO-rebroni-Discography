@@ -32,7 +32,7 @@ export const MOOD_CHAPTERS = {
 
 export const CHAPTERS = [
   {
-    no: 1, ko: "쌍서품", sub: "마음이 앞선다", pali: "Yamaka", range: [1, 20],
+    no: 1, ko: "쌍요품", sub: "마음이 앞선다", pali: "Yamaka", range: [1, 20],
     cards: [
       { n: 1, t: "모든 일은 마음이 먼저 가고, 마음이 만들어 낸다. 흐린 마음으로 말하고 행하면, 수레바퀴가 소의 발자국을 따르듯 괴로움이 뒤따른다.",
         e: "오늘 겪는 일의 결은 바깥보다 먼저 내 마음의 결에서 시작된다는 연기(緣起)의 첫 문장입니다.", a: "말하기 전에 한 번 숨을 쉬고, 지금 내 마음의 날씨를 한 단어로 붙여 보세요.", m: ["anxiety", "self", "anger"] },

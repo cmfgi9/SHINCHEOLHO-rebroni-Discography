@@ -24,6 +24,7 @@ export function save() {
 
 const root = document.querySelector(".su-read");
 const buttons = [...document.querySelectorAll("[data-layer]")];
+const here = LAYERS.filter(l => buttons.some(b => b.dataset.layer === l));   // 이 경전에 있는 층만
 
 export function apply() {
   for (const l of LAYERS) root.classList.toggle(`show-${l}`, settings[l]);
@@ -37,7 +38,7 @@ for (const b of buttons) {
   b.addEventListener("click", () => {
     const layer = b.dataset.layer;
     // 마지막 하나는 끄지 않는다 (빈 화면 방지)
-    if (settings[layer] && LAYERS.filter(l => settings[l]).length === 1) return;
+    if (settings[layer] && here.filter(l => settings[l]).length === 1) return;
     settings[layer] = !settings[layer];
     apply();
     save();
@@ -52,4 +53,6 @@ for (const [id, step] of [["su-smaller", -1], ["su-larger", 1]]) {
   });
 }
 
+// 다른 경전에서 켜 둔 층이 여기에 없으면 우리말을 보여 준다
+if (!here.some(l => settings[l])) settings.ko = true;
 apply();

@@ -193,6 +193,35 @@ html:not(.su-js) .su-tools, html:not(.su-js) .su-dock { display: none; }
 .su-js .su-read:not(.show-han) .su-ph .su-um { font-size: calc(23px * var(--su-size)); color: var(--rb-text); }
 .su-js .su-read:not(.show-han):not(.show-um) .su-verse .su-ko { margin-top: 0; }
 
+/* ===== 게송(법구경) — 두 구씩 나란히, 짝을 이룬 게송은 선 없이 이어 놓는다 ===== */
+.su-of { margin: 0 0 6px; color: var(--rb-muted); font-size: 15px; }
+.su-gatha .su-line { max-width: calc(440px * var(--su-size)); }
+.su-gatha .su-ph { flex: 1 0 calc(50% - 11px); white-space: nowrap; }
+.su-gatha .su-verse.is-joined { border-bottom: 0; padding-bottom: 0; }
+.su-guide a { color: var(--rb-gold); }
+.su-guide p + p { margin-top: 10px; }
+.su-cards { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+
+/* 이전·다음 품 */
+.su-turn { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding: 28px 0 0; }
+.su-turn a { min-height: 44px; color: var(--rb-text); font-size: 17px; text-decoration: none; }
+.su-turn a:hover { color: var(--rb-gold); }
+.su-turn a[rel="next"], .su-turn-soon { margin-left: auto; text-align: right; }
+.su-turn a span { display: block; color: var(--rb-muted); font-size: 13px; }
+.su-turn-soon { color: var(--rb-muted); font-size: 14px; }
+
+/* 차례 */
+.su-toc { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rb-line); }
+.su-toc li { border-bottom: 1px solid var(--rb-line); }
+.su-toc a, .su-toc-row { display: grid; grid-template-columns: 34px minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 15px 0; color: var(--rb-text); text-decoration: none; }
+.su-toc a:hover b { color: var(--rb-gold); }
+.su-toc-no { color: var(--rb-gold); font-size: 14px; font-variant-numeric: tabular-nums; }
+.su-toc-name b { font-size: 19px; font-weight: 700; }
+.su-toc-name .su-han { margin-left: 6px; color: var(--rb-muted); font-size: 15px; }
+.su-toc-sub, .su-toc-range { color: var(--rb-muted); font-size: 15px; }
+.su-toc-range { font-size: 14px; font-variant-numeric: tabular-nums; }
+.su-toc .is-soon { opacity: .5; }
+
 /* 독송 중 */
 .is-chanting .su-verse:not(.is-now) { opacity: .32; }
 .su-ph.is-now .su-um { color: var(--rb-text); }
@@ -229,6 +258,8 @@ html:not(.su-js) .su-tools, html:not(.su-js) .su-dock { display: none; }
   .su-verse { padding: 26px 0 24px; scroll-margin-top: 8px; }
   .su-no { position: static; display: inline-block; margin-bottom: 8px; }
   .su-line { gap: 10px 16px; }
+  .su-toc a, .su-toc-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .su-toc-sub { grid-column: 2 / -1; grid-row: 2; }
   .su-tools button { padding: 6px 10px; }
   .su-tools .su-sizes { margin-left: 0; }
   .su-dock { gap: 4px 12px; }
