@@ -195,6 +195,11 @@ async function main() {
     }).join("");
   }
 
+  // 경전에서 태어난 앨범 → 경전 서재의 해당 품 (품 화면의 '이 품에서 태어난 음악'과 짝)
+  const SUTRA_LINKS = {
+    ep4: { path: "sutra/dhammapada/7/", label: "법구경 7품 읽기", title: "이 앨범의 바탕이 된 법구경 아라한품 읽기 · Read Dhammapada, Chapter 7" },
+  };
+
   function renderAlbums() {
     if (!albumsEl) return;
     albumsEl.innerHTML = albums.map(a => {
@@ -229,6 +234,11 @@ async function main() {
         ? `<a href="${siteUrl("meditate/")}?album=${encodeURIComponent(a.id)}" class="tbtn" title="명상 모드로 듣기 (타이머·자연의 소리와 함께)">🧘 Meditate</a>`
         : "";
 
+      const sutra = SUTRA_LINKS[a.id];
+      const sutraBtn = sutra
+        ? `<a href="${siteUrl(sutra.path)}" class="tbtn" title="${sutra.title}">📖 ${sutra.label}</a>`
+        : "";
+
       const linksHtml = `
         <div class="links">
           ${links.spotify_album ? `<a href="${escapeHtml(links.spotify_album)}" target="_blank" rel="noopener" class="tbtn">Spotify</a>` : ""}
@@ -242,6 +252,7 @@ async function main() {
           }).join("")}
           ${albumPlayBtn}
           ${meditateBtn}
+          ${sutraBtn}
         </div>
       `;
 
