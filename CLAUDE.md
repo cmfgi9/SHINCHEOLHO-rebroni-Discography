@@ -45,7 +45,8 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 | `/api/media` | R2 음원·빛으로 보기 배경·빛 파일 업로드·삭제 (관리자 전용: Firebase ID 토큰 → Firestore `admins/{uid}` 읽기로 확인), `GET`은 R2 연결 여부 | `functions/api/media.js` |
 | `/api/counsel` | 마음 문답 AI(Claude API). `POST {text, mood}` → `{empathy, insight, practice, cardIds, mood, crisis}`, `GET`은 AI 연결 여부. 키 없으면 503 → 화면이 키워드 매칭으로 대체 | `functions/api/counsel.js` |
 | `/api/gom-stats` | 심법심경 방문 집계 읽기(관리자 전용, `/api/media`와 같은 토큰 확인). `GET ?days=30` → `{ready, since, today, rows[{day,path,kind,agent,n}]}`, D1 바인딩 없으면 `{ready:false}` | `functions/api/gom-stats.js` |
-| `/media/*` | R2 음원·배경·빛 파일 제공 (`tracks/`, `meditate/`, `lumen/`만, Range·CORS `*`) | `functions/media/[[path]].js` |
+| `/api/sutra-cards` | 법구경 그림 카드 목록(R2 `sutra/` 파일 이름에서 읽음, 공개) | `functions/api/sutra-cards.js` |
+| `/media/*` | R2 음원·배경·빛 파일·그림 카드 제공 (`tracks/`, `meditate/`, `lumen/`, `sutra/`만, Range·CORS `*`) | `functions/media/[[path]].js` |
 
 공용 모듈:
 - `site-nav.js` + `site.css` — 공통 상단 메뉴(Music·Healing·Studio·Story)와 푸터(SNS·QR·심법심경·개인정보). `<div id="rb-header">`, `<div id="rb-footer">` 자리에 그리고,
@@ -180,6 +181,7 @@ SHINCHEOLHO-rebroni(Rebroni Music)의 공식 디스코그래피 사이트. 운�
 - 구절은 `.su-ph` 안의 `.su-han`과 `.su-um` **글자 수가 같아야** 독송 표시가 맞는다. 구절 주소 `#v0`(제목)~`#v12`는 공유 링크라 번호를 바꾸지 않는다.
 - **법구경** `dhammapada/`(차례) · `dhammapada/<품 번호>/`(품마다 한 쪽, 이전·다음 품). 빨리어본 423편 번호를 따르고 게송 주소는 `#v<게송 번호>`. 한문은 《법구경》(T0210)을 바탕으로 원고 구성에 따라 《출요경》(T0212)·《법집요송경》(T0213) 구절이 섞여 있어 품마다 '이 글의 바탕'에 밝힌다. CBETA 대정장 원문과 대조한 글자만 싣는다.
   우리말은 한문의 뜻을 따르고, 빨리어본과 크게 갈리는 곳만 `.su-pali`에 적는다(Wisdom 카드는 빨리어 뜻이라 글이 다르다). 26품 423게송이 모두 갖추어졌다(원고에 한문이 없던 게송은 《출요경》·《법집요송경》에서 채움).
+- **그림 카드 '설연과 읽는 법구경'**: 사용자가 인스타그램에 하루 한 게송씩 올리는 캐러셀(게송마다 한국어·English·漢文·日本語·출처 5장, 1080×1350). admin의 [법구경 그림 카드](`admin-sutra-cards.js`)에 압축 파일을 놓으면 파일 이름(`verse<번호>-<순서>-<kr|en|zh|ja|source>`)으로 나누어 WebP로 R2 `sutra/dhp-<세 자리>-<언어>.webp`에 올린다(한국어 카드로 작은 미리 보기 `sm`도). 목록은 따로 저장하지 않고 `/api/sutra-cards`가 R2 파일 이름을 읽어 준다(2분 캐시). **공개 날짜**는 R2 `sutra/dhp-dates.json`(`{"번호": "YYYY-MM-DD"}`): 새 게송은 [첫 게송 공개일]부터 하루에 하나씩 한국 시간 자정에 목록에 나오고, 날짜가 없으면 바로 공개. 목록에서만 감추므로 `/media/sutra/…` 주소를 직접 알면 미리 볼 수 있다. 품 화면의 `sutra/cards.js`가 카드가 있는 게송에만 [설연과 읽기]를 달고 `<dialog class="su-viewer">`로 보여 준다(`.su-cards`는 마음 처방전 링크라 다른 것). 로컬 python 서버에는 API가 없어 버튼이 보이지 않는다.
 - **앨범 연결**: EP4(`ep4`, 법구경 시리즈 첫 앨범) ↔ 7품. 7품 화면 끝 `#music`에 곡마다 짝이 되는 게송을 적고(`/music/#ep4-<곡 번호>`), 앨범 쪽은 루트 `app.js`의 `SUTRA_LINKS`에서 버튼을 단다. 시리즈의 다음 앨범도 두 곳을 함께 고친다.
 - 반야심경 풀이의 色은 '모습'으로 옮기고, 마지막 진언(`#v12`)은 뜻을 풀지 않고 소리만 싣는다(사용자 결정). `.su-sound`는 독음을 껐을 때만 보인다.
 - 반야심경 산스크리트어는 호류지 사본 계열의 짧은 본. 선가귀감의 한문 원문은 동국대 불교기록문화유산 아카이브(kabc.dongguk.edu, `ABC_BJ_H0138_T_001`)에서 대조한다 — 그곳의 번역문(이상현 역)·각주는 옮기지 않는다.
@@ -401,7 +403,7 @@ python -m http.server 8000
 | `characters/{id}` | 캐릭터: `name, nameEn, guide, featured, published, order, focal, description(En), albumIds[], images[]` (id는 영문 소문자·숫자·`-`) | `published`만 공개 / 관리자 |
 | `meditate/{autoId}` | 명상 콘텐츠: `kind(guided\|stem), title, titleEn, description, url, path, role, set, duration, order, published, …` | `published`만 공개 / 관리자 |
 | Storage `tracks/`, `journal/`, `meditate/`, `characters/`, `lumen/`, 커버 | 음원, 노트 첨부(사진·음원 스케치), 명상 콘텐츠·빛으로 보기 배경(R2 미연결 시), 캐릭터 이미지(10MB 이하 image/*), 커버 이미지 | 공개 / 관리자 |
-| R2 `tracks/`, `meditate/`, `lumen/` | R2 연결 시 음원·빛으로 보기 배경·빛 파일(`.lum`) 저장소. `audioPath`/`path`가 `r2:`로 시작 | 공개(`/media/`) / 관리자(`/api/media`) |
+| R2 `tracks/`, `meditate/`, `lumen/`, `sutra/`(법구경 그림 카드) | R2 연결 시 음원·빛으로 보기 배경·빛 파일(`.lum`) 저장소. `audioPath`/`path`가 `r2:`로 시작 | 공개(`/media/`) / 관리자(`/api/media`) |
 
 - `notes`, `videos`, `meditate`, `characters`는 공개 페이지에서 **반드시 `where('published', '==', true)`로 조회**해야 보안 규칙을 통과한다.
 - 앨범 ID 규칙: 정규 `a1`…`a9`, EP `ep1`. 정렬은 `order`(숫자) 우선, 없으면 `release` 내림차순.
